@@ -1,16 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  Bot,
-  Camera,
   CheckCircle2,
   ExternalLink,
   ImagePlus,
   Loader2,
   MessageCircle,
   Send,
-  Sparkles,
-  User,
   X,
 } from 'lucide-react';
 import {
@@ -24,58 +19,46 @@ import {
 import { sendIdeaChatTurn, submitIdeaBrief, uploadChatImage } from '../utils/api';
 
 interface IdeaChatViewProps {
-  aiMode: 'gemini' | 'guided';
   initialPrompt?: string | null;
   onConsumeInitialPrompt?: () => void;
 }
 
 const INITIAL_BRIEF: CadBrief = {
-  title: 'Custom 3D Printed Part',
-  category: 'Custom Idea',
+  title: 'Your Custom Project',
+  category: 'Custom Design',
   summary: '',
   useCase: '',
-  dimensionsMm: 'Not specified yet',
+  dimensionsMm: 'Not shared yet',
   fitsP2S: true,
-  environment: 'Not specified yet',
+  environment: 'Not shared yet',
   recommendedMaterialId: 'petg',
-  recommendedMaterialReason: 'Strong all-rounder for functional custom parts',
+  recommendedMaterialReason: 'Strong everyday material for custom parts',
   colorPreference: 'Matte Black',
   twoToneLayerSwap: false,
   quantity: 1,
-  deadline: 'Flexible (2–3 days)',
+  deadline: '2–3 days',
   budgetHint: 'Standard quote',
   cadComplexity: 'medium',
   estimatedCadFeeRangeInr: '₹400 – ₹1,000',
   estimatedPrintRangeInr: '₹200 – ₹600',
-  printabilityNotes: 'Will be designed & sliced for Bambu Lab P2S (256 × 256 × 256 mm enclosed).',
-  missingQuestions: [
-    'What are you trying to build or fix?',
-    'Approximate size (L × W × H in mm or cm)',
-    'Indoor, outdoor, or heat exposed?',
-  ],
+  printabilityNotes: '',
+  missingQuestions: [],
   completionPercent: 10,
   readyToSubmit: false,
 };
 
-const QUICK_STARTERS = [
-  'My washing machine knob broke — need a stronger replacement (approx 45×45×30 mm)',
-  'Custom enclosure for ESP32 + relay board, around 100×65×35 mm, matte black',
-  'Shock-absorbing TPU camera mount for a 5-inch FPV drone',
-  '2-tone matte black & white UPI QR stand for my shop counter',
-  'Backlit lithophane photo lamp gift (14 cm tall, white PLA)',
+const QUICK_IDEAS = [
+  'Replace a broken appliance knob',
+  'Custom box for an electronics board',
+  'Personalized photo night lamp',
+  '2-tone QR stand for my shop',
 ];
 
-export function IdeaChatView({
-  aiMode: initialAiMode,
-  initialPrompt,
-  onConsumeInitialPrompt,
-}: IdeaChatViewProps) {
-  const [aiMode, setAiMode] = useState<'gemini' | 'guided'>(initialAiMode);
+export function IdeaChatView({ initialPrompt, onConsumeInitialPrompt }: IdeaChatViewProps) {
   const [messages, setMessages] = useState<ChatTurn[]>([
     {
       role: 'assistant',
-      text:
-        "Hi! Don't have a 3D CAD/STL file? No problem — tell me what you want to build or fix (or snap a quick photo/sketch). I'll gather the dimensions, recommend the right Bambu Lab P2S material, and send a clean CAD brief straight to our studio — we ship anywhere in India!",
+      text: "Hi! Don't have a 3D file? Tell me what you'd like to make or fix—or attach a photo or rough sketch. I'll gather the details so our designer can create and print it for you.",
       timestamp: new Date().toISOString(),
     },
   ]);
@@ -89,11 +72,10 @@ export function IdeaChatView({
   const [thinking, setThinking] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
 
-  // Brief submission state
-  const [showSubmitPanel, setShowSubmitPanel] = useState(false);
+  // Submit panel
+  const [showSubmit, setShowSubmit] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
   const [customerArea, setCustomerArea] = useState('');
   const [deliveryId, setDeliveryId] = useState<DeliveryOption['id']>('courier_india');
   const [submitting, setSubmitting] = useState(false);
@@ -107,15 +89,11 @@ export function IdeaChatView({
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setAiMode(initialAiMode);
-  }, [initialAiMode]);
-
-  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, thinking]);
 
   useEffect(() => {
-    if (initialPrompt && initialPrompt.trim()) {
+    if (initialPrompt?.trim()) {
       void sendMessage(initialPrompt);
       onConsumeInitialPrompt?.();
     }
@@ -132,7 +110,7 @@ export function IdeaChatView({
         prev.includes(uploaded.imageUrl) ? prev : [...prev, uploaded.imageUrl]
       );
     } catch (err) {
-      setChatError(err instanceof Error ? err.message : 'Image upload failed');
+      setChatError(err instanceof Error ? err.message : 'Could not attach photo');
     } finally {
       setUploadingImage(false);
     }
@@ -146,7 +124,7 @@ export function IdeaChatView({
 
     const userTurn: ChatTurn = {
       role: 'user',
-      text: textToSend || '(Uploaded reference photo)',
+      text: textToSend || '(Photo attached)',
       imageUrl: imgToSend,
       timestamp: new Date().toISOString(),
     };
@@ -167,22 +145,21 @@ export function IdeaChatView({
         previousInteractionId: interactionId,
       });
 
-      setAiMode(res.aiMode);
       if (res.interactionId) setInteractionId(res.interactionId);
       setBrief(res.brief);
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          text: res.reply,
+          text: res.reply.replace(/\*\*/g, ''),
           timestamp: new Date().toISOString(),
         },
       ]);
       if (res.brief.readyToSubmit) {
-        setShowSubmitPanel(true);
+        setShowSubmit(true);
       }
     } catch (err) {
-      setChatError(err instanceof Error ? err.message : 'Could not reach assistant');
+      setChatError(err instanceof Error ? err.message : 'Please try sending that again.');
     } finally {
       setThinking(false);
     }
@@ -191,7 +168,7 @@ export function IdeaChatView({
   const handleSubmitBrief = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || !customerPhone.trim()) {
-      setSubmitError('Please enter your name and WhatsApp/phone number.');
+      setSubmitError('Please enter your name and WhatsApp number.');
       return;
     }
     setSubmitting(true);
@@ -200,7 +177,6 @@ export function IdeaChatView({
       const res = await submitIdeaBrief({
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
-        customerEmail: customerEmail.trim() || undefined,
         customerArea: customerArea.trim() || undefined,
         deliveryId,
         brief,
@@ -209,7 +185,7 @@ export function IdeaChatView({
       });
       setSubmitted(res);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Failed to send brief');
+      setSubmitError(err instanceof Error ? err.message : 'Could not send brief');
     } finally {
       setSubmitting(false);
     }
@@ -217,59 +193,31 @@ export function IdeaChatView({
 
   const recommendedMat =
     MATERIALS.find((m) => m.id === brief.recommendedMaterialId) || MATERIALS[2];
+  const hasStarted = messages.length > 1;
 
   if (submitted) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
-        <div className="rounded-2xl border border-amber-500/40 bg-zinc-900/90 p-8 text-center shadow-2xl">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
-            <CheckCircle2 className="h-8 w-8" />
+      <div className="mx-auto max-w-lg px-4 py-16 sm:px-6">
+        <div className="rounded-3xl border border-neutral-200 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+            <CheckCircle2 className="h-6 w-6" />
           </div>
-          <h2 className="mt-4 text-2xl font-bold text-white">Custom CAD Brief Sent!</h2>
-          <p className="mt-1 font-mono text-sm text-amber-300">
-            Brief ID: {submitted.briefRecord.id}
+          <h2 className="mt-4 text-2xl font-bold text-neutral-900">Idea Sent to Designer</h2>
+          <p className="mt-1 text-sm text-neutral-500">
+            Reference ID: <span className="font-semibold text-neutral-900">{submitted.briefRecord.id}</span>
           </p>
-          <p className="mt-3 text-sm text-zinc-300">
-            Our designer now has your requirements for{' '}
-            <strong className="text-white">{submitted.briefRecord.brief.title}</strong>
-            {submitted.briefRecord.referenceImages.length > 0
-              ? ` plus ${submitted.briefRecord.referenceImages.length} reference photo(s)`
-              : ''}
-            . We&apos;ll review dimensions, confirm the exact CAD + Bambu P2S print quote, and
-            share a 3D preview before printing.
+          <p className="mt-3 text-sm leading-relaxed text-neutral-500">
+            We&apos;ll review your notes for{' '}
+            <strong className="text-neutral-900">{submitted.briefRecord.brief.title}</strong> and
+            share a 3D preview &amp; final price on WhatsApp before printing.
           </p>
 
-          <div className="mt-6 grid grid-cols-2 gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-left text-xs">
-            <div>
-              <div className="text-zinc-500">Suggested Filament</div>
-              <div className="font-semibold text-white">{recommendedMat.name}</div>
-            </div>
-            <div>
-              <div className="text-zinc-500">Est. CAD + Print</div>
-              <div className="font-mono text-amber-300">
-                {brief.estimatedCadFeeRangeInr} + {brief.estimatedPrintRangeInr}
-              </div>
-            </div>
-            <div>
-              <div className="text-zinc-500">Size</div>
-              <div className="text-zinc-200">{brief.dimensionsMm}</div>
-            </div>
-            <div>
-              <div className="text-zinc-500">Studio Alert</div>
-              <div className="text-zinc-200">
-                {submitted.briefRecord.telegramSent
-                  ? 'Telegram Notified ✅'
-                  : 'Saved to Studio Inbox ✅'}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-6 flex flex-col gap-2.5">
             <a
               href={submitted.whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-medium text-white transition hover:bg-neutral-700"
             >
               <MessageCircle className="h-4 w-4" />
               Continue on WhatsApp
@@ -282,18 +230,18 @@ export function IdeaChatView({
                 setBrief(INITIAL_BRIEF);
                 setReferenceImages([]);
                 setInteractionId(undefined);
-                setShowSubmitPanel(false);
+                setShowSubmit(false);
                 setMessages([
                   {
                     role: 'assistant',
-                    text: 'Ready for your next idea! Describe what you want to build or upload a sketch/photo.',
+                    text: 'What would you like to design next? Describe your idea or attach a quick photo.',
                     timestamp: new Date().toISOString(),
                   },
                 ]);
               }}
-              className="rounded-xl border border-zinc-700 px-5 py-3 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              className="rounded-full px-5 py-2.5 text-sm font-medium text-neutral-500 hover:text-neutral-900"
             >
-              Pitch Another Idea
+              Start a new idea
             </button>
           </div>
         </div>
@@ -302,84 +250,39 @@ export function IdeaChatView({
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-white sm:text-3xl">
-              AI Idea-to-CAD Design Assistant
-            </h1>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${
-                aiMode === 'gemini'
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-              }`}
-            >
-              {aiMode === 'gemini' ? 'Gemini AI Vision Live' : 'Smart Guided Mode'}
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-zinc-400">
-            Describe your custom part or attach a photo/sketch. Watch the CAD Brief fill up live on
-            the right, then send it to our designer (ships pan-India!).
-          </p>
-        </div>
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <div className="mb-8 max-w-xl">
+        <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">Pitch Your Idea</h1>
+        <p className="mt-1 text-sm text-neutral-500">
+          Describe what you need or upload a photo. We&apos;ll capture your specs and prepare the
+          3D design for you.
+        </p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* LEFT: CHAT WINDOW */}
-        <div className="flex h-[640px] flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/70 lg:col-span-7">
-          {/* Quick Starter Chips */}
-          {messages.length <= 2 && (
-            <div className="border-b border-zinc-800 bg-zinc-950/60 px-4 py-3">
-              <div className="mb-2 text-[11px] font-medium text-zinc-500">
-                Quick idea starters (click to test):
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_STARTERS.map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => void sendMessage(q)}
-                    className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-left text-[11px] text-zinc-300 transition hover:border-amber-400/50 hover:text-white"
-                  >
-                    {q.slice(0, 48)}…
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Chat Feed */}
-          <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div className="grid gap-8 lg:grid-cols-12">
+        {/* LEFT: CALM LIGHT CHAT */}
+        <div className="flex h-[580px] flex-col overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-sm lg:col-span-7">
+          {/* Chat Messages */}
+          <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
             {messages.map((turn, idx) => {
               const isUser = turn.role === 'user';
               return (
                 <div
                   key={`${turn.timestamp}-${idx}`}
-                  className={`flex gap-3 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
+                  className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
                 >
-                  <div
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                      isUser
-                        ? 'bg-emerald-500/20 text-emerald-300'
-                        : 'bg-amber-500/15 text-amber-300'
-                    }`}
-                  >
-                    {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
-                  </div>
                   <div
                     className={`max-w-[82%] space-y-2 rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                       isUser
-                        ? 'bg-emerald-500/15 text-zinc-100 border border-emerald-500/30'
-                        : 'bg-zinc-950 text-zinc-200 border border-zinc-800'
+                        ? 'bg-neutral-900 text-white'
+                        : 'bg-neutral-100 text-neutral-800'
                     }`}
                   >
                     {turn.imageUrl && (
                       <img
                         src={turn.imageUrl}
                         alt="Uploaded reference"
-                        className="max-h-48 rounded-xl border border-zinc-700 object-contain"
+                        className="max-h-44 rounded-xl object-contain"
                       />
                     )}
                     <div className="whitespace-pre-line">{turn.text}</div>
@@ -388,14 +291,27 @@ export function IdeaChatView({
               );
             })}
 
+            {/* Clean Quick Chips on First Visit */}
+            {!hasStarted && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                {QUICK_IDEAS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => void sendMessage(q)}
+                    className="rounded-full border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-600 transition hover:border-neutral-900 hover:text-neutral-900"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {thinking && (
-              <div className="flex items-center gap-3">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
-                  <Bot className="h-4 w-4" />
-                </div>
-                <div className="inline-flex items-center gap-2 rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-2.5 text-xs text-zinc-400">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
-                  Analyzing dimensions &amp; P2S printability...
+              <div className="flex justify-start">
+                <div className="inline-flex items-center gap-2 rounded-2xl bg-neutral-100 px-4 py-2.5 text-xs text-neutral-500">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Thinking...
                 </div>
               </div>
             )}
@@ -403,26 +319,23 @@ export function IdeaChatView({
           </div>
 
           {chatError && (
-            <div className="border-t border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
+            <div className="border-t border-red-100 bg-red-50 px-5 py-2 text-xs text-red-700">
               {chatError}
             </div>
           )}
 
-          {/* Pending Image Preview */}
           {pendingImageUrl && (
-            <div className="flex items-center gap-3 border-t border-zinc-800 bg-zinc-950/90 px-4 py-2">
+            <div className="flex items-center gap-3 border-t border-neutral-100 bg-neutral-50 px-5 py-2.5">
               <img
                 src={pendingImageUrl}
-                alt="Pending attachment"
-                className="h-12 w-12 rounded-lg border border-zinc-700 object-cover"
+                alt="Attachment preview"
+                className="h-11 w-11 rounded-lg object-cover"
               />
-              <span className="text-xs text-emerald-300">
-                Reference photo attached — add notes &amp; hit send
-              </span>
+              <span className="text-xs text-neutral-600">Photo attached — add details &amp; send</span>
               <button
                 type="button"
                 onClick={() => setPendingImageUrl(null)}
-                className="ml-auto rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                className="ml-auto rounded-full p-1 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-900"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -435,7 +348,7 @@ export function IdeaChatView({
               e.preventDefault();
               void sendMessage();
             }}
-            className="flex items-center gap-2 border-t border-zinc-800 bg-zinc-950 p-3"
+            className="flex items-center gap-2 border-t border-neutral-100 bg-white p-3.5"
           >
             <input
               ref={fileInputRef}
@@ -443,8 +356,8 @@ export function IdeaChatView({
               accept="image/png,image/jpeg,image/webp"
               className="hidden"
               onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleImagePick(file);
+                const f = e.target.files?.[0];
+                if (f) void handleImagePick(f);
                 e.target.value = '';
               }}
             />
@@ -452,8 +365,8 @@ export function IdeaChatView({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploadingImage}
-              title="Upload photo of broken part or sketch"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300 transition hover:border-amber-400/50 hover:text-amber-300"
+              title="Attach photo or sketch"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-neutral-200 text-neutral-600 transition hover:border-neutral-900 hover:text-neutral-900"
             >
               {uploadingImage ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -465,198 +378,123 @@ export function IdeaChatView({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Describe your idea, dimensions (e.g. 100×60×40 mm), indoor/outdoor..."
-              className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+              placeholder="Describe your idea, rough size, or attach a photo..."
+              className="flex-1 rounded-full border border-neutral-200 bg-neutral-50 px-4 py-2.5 text-sm text-neutral-900 placeholder-neutral-400 focus:border-neutral-900 focus:bg-white focus:outline-none"
             />
             <button
               type="submit"
               disabled={thinking || (!input.trim() && !pendingImageUrl)}
-              className="flex h-10 items-center gap-1.5 rounded-xl bg-amber-400 px-4 text-xs font-bold text-zinc-950 transition hover:bg-amber-300 disabled:opacity-50"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-white transition hover:bg-neutral-700 disabled:opacity-40"
             >
-              <Send className="h-3.5 w-3.5" />
-              Send
+              <Send className="h-4 w-4" />
             </button>
           </form>
         </div>
 
-        {/* RIGHT: LIVE CAPTURED CAD BRIEF + SUBMIT */}
-        <div className="space-y-4 lg:col-span-5">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-amber-400">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Live Captured CAD Brief
-                </div>
-                <h2 className="mt-1 text-lg font-bold text-white">{brief.title}</h2>
-                <span className="inline-block rounded bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
-                  {brief.category}
-                </span>
-              </div>
-              <div className="text-right font-mono">
-                <div className="text-lg font-bold text-emerald-400">
-                  {brief.completionPercent}%
-                </div>
-                <div className="text-[10px] text-zinc-500">Captured</div>
-              </div>
-            </div>
+        {/* RIGHT: CLEAN PROJECT SUMMARY + SEND FORM */}
+        <div className="space-y-5 lg:col-span-5">
+          <div className="rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <div className="text-xs font-medium text-neutral-400">Your Project Brief</div>
+            <h2 className="mt-1 text-lg font-bold text-neutral-900">{brief.title}</h2>
 
-            {/* Progress Bar */}
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(8, brief.completionPercent))}%` }}
-              />
-            </div>
-
-            {/* Structured Specs */}
-            <dl className="mt-4 space-y-2.5 text-xs">
-              <div className="flex justify-between gap-3 border-b border-zinc-800/70 pb-2">
-                <dt className="text-zinc-500">Dimensions</dt>
-                <dd className="text-right font-mono text-zinc-200">{brief.dimensionsMm}</dd>
+            <dl className="mt-5 space-y-3 text-xs">
+              <div className="flex justify-between gap-4 border-b border-neutral-100 pb-2.5">
+                <dt className="text-neutral-400">Approximate Size</dt>
+                <dd className="text-right font-medium text-neutral-900">{brief.dimensionsMm}</dd>
               </div>
-              <div className="flex justify-between gap-3 border-b border-zinc-800/70 pb-2">
-                <dt className="text-zinc-500">Bambu P2S Fit</dt>
-                <dd className="text-right">
-                  {brief.fitsP2S ? (
-                    <span className="inline-flex items-center gap-1 text-emerald-300">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Single Print (≤256 mm)
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-amber-300">
-                      <AlertTriangle className="h-3.5 w-3.5" /> Multi-Part Split
-                    </span>
-                  )}
+              <div className="flex justify-between gap-4 border-b border-neutral-100 pb-2.5">
+                <dt className="text-neutral-400">Recommended Material</dt>
+                <dd className="text-right font-medium text-neutral-900">
+                  {recommendedMat.name.split(' ')[0]} · {brief.colorPreference}
                 </dd>
               </div>
-              <div className="flex justify-between gap-3 border-b border-zinc-800/70 pb-2">
-                <dt className="text-zinc-500">Environment</dt>
-                <dd className="text-right text-zinc-200">{brief.environment}</dd>
+              <div className="flex justify-between gap-4 border-b border-neutral-100 pb-2.5">
+                <dt className="text-neutral-400">Quantity</dt>
+                <dd className="text-right font-medium text-neutral-900">{brief.quantity}</dd>
               </div>
-              <div className="flex justify-between gap-3 border-b border-zinc-800/70 pb-2">
-                <dt className="text-zinc-500">Suggested Filament</dt>
-                <dd className="text-right font-semibold text-emerald-300">
-                  {recommendedMat.name} ({brief.colorPreference})
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3 border-b border-zinc-800/70 pb-2">
-                <dt className="text-zinc-500">Quantity / Deadline</dt>
-                <dd className="text-right text-zinc-200">
-                  {brief.quantity} pcs • {brief.deadline}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3 border-b border-zinc-800/70 pb-2">
-                <dt className="text-zinc-500">Est. CAD Modeling</dt>
-                <dd className="text-right font-mono font-semibold text-amber-300">
-                  {brief.estimatedCadFeeRangeInr}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3 pb-1">
-                <dt className="text-zinc-500">Est. 3D Print</dt>
-                <dd className="text-right font-mono font-semibold text-emerald-300">
-                  {brief.estimatedPrintRangeInr}
+              <div className="flex justify-between gap-4 pb-1">
+                <dt className="text-neutral-400">Estimated Range</dt>
+                <dd className="text-right font-semibold text-neutral-900">
+                  Design {brief.estimatedCadFeeRangeInr} + Print {brief.estimatedPrintRangeInr}
                 </dd>
               </div>
             </dl>
 
-            <div className="mt-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-[11px] leading-relaxed text-zinc-400">
-              <strong className="text-zinc-200">Why {recommendedMat.name}:</strong>{' '}
-              {brief.recommendedMaterialReason}
-              {brief.twoToneLayerSwap && (
-                <div className="mt-1 text-amber-300">
-                  ✦ 2-Tone pause-at-layer swap enabled (+₹80).
-                </div>
-              )}
-            </div>
-
             {referenceImages.length > 0 && (
-              <div className="mt-3">
-                <div className="mb-1.5 flex items-center gap-1 text-[11px] text-zinc-400">
-                  <Camera className="h-3.5 w-3.5" />
-                  Attached Reference Photos ({referenceImages.length})
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {referenceImages.map((url) => (
-                    <img
-                      key={url}
-                      src={url}
-                      alt="Reference"
-                      className="h-14 w-14 rounded-lg border border-zinc-700 object-cover"
-                    />
-                  ))}
-                </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {referenceImages.map((url) => (
+                  <img
+                    key={url}
+                    src={url}
+                    alt="Reference"
+                    className="h-14 w-14 rounded-xl border border-neutral-200 object-cover"
+                  />
+                ))}
               </div>
             )}
 
-            {!showSubmitPanel && (
+            {!showSubmit && (
               <button
                 type="button"
-                onClick={() => setShowSubmitPanel(true)}
-                className="mt-4 w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-zinc-950 transition hover:bg-emerald-400"
+                onClick={() => setShowSubmit(true)}
+                className="mt-6 w-full rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700"
               >
-                Send Brief to Designer →
+                Send to Designer
               </button>
             )}
           </div>
 
-          {/* CUSTOMER SUBMIT PANEL */}
-          {showSubmitPanel && (
+          {showSubmit && (
             <form
               onSubmit={handleSubmitBrief}
-              className="space-y-3 rounded-2xl border border-emerald-500/30 bg-zinc-900/90 p-5"
+              className="space-y-3 rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm"
             >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-white">Send This Brief to Designer</h3>
-                <span className="font-mono text-[11px] text-emerald-300">Free CAD Review</span>
-              </div>
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <h3 className="text-sm font-bold text-neutral-900">Where should we send your quote?</h3>
+              <div className="grid grid-cols-2 gap-2.5">
                 <input
                   type="text"
                   required
                   placeholder="Your Name *"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                  className="rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-sm text-neutral-900 placeholder-neutral-400 focus:border-neutral-900 focus:bg-white focus:outline-none"
                 />
                 <input
                   type="tel"
                   required
-                  placeholder="WhatsApp / Phone *"
+                  placeholder="WhatsApp No. *"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
-                  className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                  className="rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-sm text-neutral-900 placeholder-neutral-400 focus:border-neutral-900 focus:bg-white focus:outline-none"
                 />
               </div>
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <input
                   type="text"
-                  placeholder="City / Pin Code (Anywhere in India)"
+                  placeholder="City / Pin Code"
                   value={customerArea}
                   onChange={(e) => setCustomerArea(e.target.value)}
-                  className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                  className="rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-sm text-neutral-900 placeholder-neutral-400 focus:border-neutral-900 focus:bg-white focus:outline-none"
                 />
                 <select
                   value={deliveryId}
                   onChange={(e) => setDeliveryId(e.target.value as DeliveryOption['id'])}
-                  className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 text-xs text-neutral-900 focus:border-neutral-900 focus:bg-white focus:outline-none"
                 >
                   {DELIVERY_OPTIONS.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.label}
+                      {d.id === 'courier_india'
+                        ? 'Pan-India Courier'
+                        : d.id === 'porter_north_blr'
+                        ? 'Bengaluru Express'
+                        : 'Free Pickup'}
                     </option>
                   ))}
                 </select>
               </div>
-              <input
-                type="email"
-                placeholder="Email (optional)"
-                value={customerEmail}
-                onChange={(e) => setCustomerEmail(e.target.value)}
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
-              />
 
               {submitError && (
-                <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                <div className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
                   {submitError}
                 </div>
               )}
@@ -664,12 +502,12 @@ export function IdeaChatView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:opacity-50"
               >
                 {submitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Sending Brief...
+                    Sending...
                   </>
                 ) : (
                   <>Send Brief &amp; Open WhatsApp</>

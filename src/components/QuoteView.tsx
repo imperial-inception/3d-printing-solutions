@@ -1,17 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Box,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   FileCode2,
   Loader2,
-  Maximize2,
   MessageCircle,
-  Sparkles,
-  Truck,
-  UploadCloud,
-  Wand2,
+  Upload,
 } from 'lucide-react';
 import {
   DELIVERY_OPTIONS,
@@ -37,15 +34,26 @@ import { StlViewport } from './StlViewport';
 interface QuoteViewProps {
   onSwitchToChat: () => void;
   onSwitchToBuilder: () => void;
+  initialFile?: File | null;
+  onConsumeInitialFile?: () => void;
   initialMaterialId?: string | null;
   onConsumeInitialMaterial?: () => void;
   prefilledTransfer?: BuilderOrderTransfer | null;
   onConsumeTransfer?: () => void;
 }
 
+const PRIMARY_MATERIAL_CHOICES = [
+  { id: 'pla', title: 'Everyday', hint: 'Smooth · ₹6/g' },
+  { id: 'petg', title: 'Strong', hint: 'Tough · ₹9/g' },
+  { id: 'asa', title: 'Outdoor', hint: 'UV & Heat · ₹14/g' },
+  { id: 'tpu', title: 'Flexible', hint: 'Bendable · ₹14/g' },
+];
+
 export function QuoteView({
   onSwitchToChat,
   onSwitchToBuilder,
+  initialFile,
+  onConsumeInitialFile,
   initialMaterialId,
   onConsumeInitialMaterial,
   prefilledTransfer,
@@ -58,11 +66,13 @@ export function QuoteView({
   const [isDragging, setIsDragging] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
 
-  // Interactive scale factor (1 = 100%) + inch-to-mm auto-fix!
+  // Progressive disclosure toggles
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showExtraDetails, setShowExtraDetails] = useState(false);
+
+  // Print options
   const [scalePct, setScalePct] = useState(100);
   const [inchConverted, setInchConverted] = useState(false);
-
-  // Print configuration state
   const [materialId, setMaterialId] = useState('petg');
   const [colorId, setColorId] = useState('matte_black');
   const [layerHeightId, setLayerHeightId] = useState('standard');
@@ -71,12 +81,11 @@ export function QuoteView({
   const [quantity, setQuantity] = useState(1);
   const [deliveryId, setDeliveryId] = useState<DeliveryOption['id']>('courier_india');
 
-  // Customer info
+  // Minimal Customer Info
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
-  const [customerOrg, setCustomerOrg] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [notes, setNotes] = useState('');
 
   // Submit state
@@ -87,12 +96,10 @@ export function QuoteView({
     whatsappUrl: string;
   } | null>(null);
 
-  const activeColor =
-    FILAMENT_COLORS.find((c) => c.id === colorId) || FILAMENT_COLORS[0];
+  const activeColor = FILAMENT_COLORS.find((c) => c.id === colorId) || FILAMENT_COLORS[0];
   const secondaryContrastColor =
     colorId === 'arctic_white' ? FILAMENT_COLORS[0] : FILAMENT_COLORS[2];
-  const activeMaterial =
-    MATERIALS.find((m) => m.id === materialId) || MATERIALS[0];
+  const activeMaterial = MATERIALS.find((m) => m.id === materialId) || MATERIALS[0];
 
   const effectiveScale = (scalePct / 100) * (inchConverted ? 25.4 : 1);
 
@@ -104,7 +111,7 @@ export function QuoteView({
 
     const ext = incoming.name.split('.').pop()?.toLowerCase() || '';
     if (!['stl', 'step', 'stp', '3mf', 'obj'].includes(ext)) {
-      setParseError('Please upload a .STL, .STEP, .STP, .3MF, or .OBJ file.');
+      setParseError('Please upload an STL, STEP, 3MF, or OBJ file.');
       return;
     }
 
@@ -115,21 +122,27 @@ export function QuoteView({
         const buf = await incoming.arrayBuffer();
         const metrics = parseStlArrayBuffer(buf);
         if (metrics.triangleCount === 0) {
-          setParseError('Could not read triangles from this STL file.');
+          setParseError('Could not preview this STL, but you can still submit it for a quote.');
           setStlMetrics(null);
         } else {
           setStlMetrics(metrics);
         }
       } catch {
-        setParseError(
-          'Failed to parse STL geometry in browser — you can still submit it for manual slicing.'
-        );
+        setParseError('Preview unavailable — you can still submit this file for a manual quote.');
         setStlMetrics(null);
       }
     } else {
       setStlMetrics(null);
     }
   };
+
+  useEffect(() => {
+    if (initialFile) {
+      void handleFileSelected(initialFile);
+      onConsumeInitialFile?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile]);
 
   useEffect(() => {
     if (initialMaterialId) {
@@ -157,7 +170,7 @@ export function QuoteView({
       setMaterialId('pla_plus');
     } else if (key === 'bracket') {
       setTwoToneLayerSwap(false);
-      setMaterialId('petg_cf');
+      setMaterialId('petg');
     } else {
       setTwoToneLayerSwap(false);
       setMaterialId('abs');
@@ -184,7 +197,7 @@ export function QuoteView({
     return maxAxis > 0.2 && maxAxis < 16;
   }, [stlMetrics, inchConverted]);
 
-  const fitsP2S = scaledDims
+  const fits = scaledDims
     ? scaledDims.x <= 256 && scaledDims.y <= 256 && scaledDims.z <= 256
     : true;
 
@@ -216,20 +229,14 @@ export function QuoteView({
     deliveryId,
   ]);
 
-  const printOnlyTotal = quote.totalInr - quote.deliveryFeeInr;
-  const remainingForFreeShipping = Math.max(
-    0,
-    STUDIO_CONFIG.pricing.freeShippingThresholdInr - printOnlyTotal
-  );
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file) {
-      setSubmitError('Please upload a 3D file (or load a sample model) first.');
+      setSubmitError('Please upload a 3D file first.');
       return;
     }
     if (!customerName.trim() || !customerPhone.trim()) {
-      setSubmitError('Please enter your name and WhatsApp/phone number.');
+      setSubmitError('Please enter your name and WhatsApp number.');
       return;
     }
 
@@ -241,7 +248,6 @@ export function QuoteView({
       fd.append('customerName', customerName.trim());
       fd.append('customerPhone', customerPhone.trim());
       if (customerEmail.trim()) fd.append('customerEmail', customerEmail.trim());
-      if (customerOrg.trim()) fd.append('customerOrg', customerOrg.trim());
       if (deliveryAddress.trim()) fd.append('deliveryAddress', deliveryAddress.trim());
       const scaleNote =
         effectiveScale !== 1
@@ -258,16 +264,19 @@ export function QuoteView({
       fd.append('estimatedTotalInr', String(quote.totalInr));
       fd.append('estimatedWeightGrams', String(quote.weightPerUnitGrams));
       fd.append('estimatedHours', String(quote.hoursPerUnit));
-      fd.append('fitsP2S', String(fitsP2S));
+      fd.append('fitsP2S', String(fits));
       if (scaledDims && stlMetrics) {
         fd.append('dimensionsMm', JSON.stringify(scaledDims));
-        fd.append('volumeCm3', String(Number((stlMetrics.volumeCm3 * effectiveScale ** 3).toFixed(2))));
+        fd.append(
+          'volumeCm3',
+          String(Number((stlMetrics.volumeCm3 * effectiveScale ** 3).toFixed(2)))
+        );
       }
 
       const result = await submitFileOrder(fd);
       setConfirmation(result);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Failed to submit print order');
+      setSubmitError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -275,57 +284,35 @@ export function QuoteView({
 
   if (confirmation) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
-        <div className="rounded-2xl border border-emerald-500/40 bg-zinc-900/90 p-8 text-center shadow-2xl">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
-            <CheckCircle2 className="h-8 w-8" />
+      <div className="mx-auto max-w-lg px-4 py-16 sm:px-6">
+        <div className="rounded-3xl border border-neutral-200 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+            <CheckCircle2 className="h-6 w-6" />
           </div>
-          <h2 className="mt-4 text-2xl font-bold text-white">3D Print Order Received!</h2>
-          <p className="mt-1 font-mono text-sm text-emerald-300">
-            Reference ID: {confirmation.order.id}
+          <h2 className="mt-4 text-2xl font-bold text-neutral-900">Order Received</h2>
+          <p className="mt-1 text-sm font-medium text-neutral-500">
+            Reference ID: <span className="text-neutral-900">{confirmation.order.id}</span>
           </p>
-          <p className="mt-3 text-sm text-zinc-300">
-            Your file <code className="text-white">{confirmation.order.fileName}</code> is queued
-            for slicing on our Bambu Lab P2S. Save your Reference ID above to track progress anytime
-            using <strong>Track Order</strong> in the header!
+          <p className="mt-3 text-sm leading-relaxed text-neutral-500">
+            Tap below to confirm your order on WhatsApp and get exact dispatch timing.
           </p>
 
-          <div className="mt-6 grid grid-cols-2 gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-left text-xs">
-            <div>
-              <div className="text-zinc-500">Material</div>
-              <div className="font-semibold text-white">{activeMaterial.name}</div>
-            </div>
-            <div>
-              <div className="text-zinc-500">Estimated Total</div>
-              <div className="font-mono text-sm font-bold text-emerald-300">
-                ₹{confirmation.order.estimatedTotalInr}
-              </div>
-            </div>
-            <div>
-              <div className="text-zinc-500">Quantity / Infill</div>
-              <div className="text-zinc-200">
-                {confirmation.order.quantity} pcs • {confirmation.order.infillPercent}%
-              </div>
-            </div>
-            <div>
-              <div className="text-zinc-500">Alert Status</div>
-              <div className="text-zinc-200">
-                {confirmation.order.telegramSent
-                  ? 'Studio Telegram Notified ✅'
-                  : 'Ready for WhatsApp Handoff ✅'}
-              </div>
-            </div>
+          <div className="mt-6 flex items-center justify-between rounded-2xl bg-neutral-50 px-5 py-4 text-sm">
+            <span className="text-neutral-500">{confirmation.order.fileName}</span>
+            <span className="font-bold text-neutral-900">
+              ₹{confirmation.order.estimatedTotalInr}
+            </span>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-6 flex flex-col gap-2.5">
             <a
               href={confirmation.whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-medium text-white transition hover:bg-neutral-700"
             >
               <MessageCircle className="h-4 w-4" />
-              Send Summary on WhatsApp
+              Confirm on WhatsApp
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
             <button
@@ -335,9 +322,9 @@ export function QuoteView({
                 setFile(null);
                 setStlMetrics(null);
               }}
-              className="rounded-xl border border-zinc-700 px-5 py-3 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              className="rounded-full px-5 py-2.5 text-sm font-medium text-neutral-500 hover:text-neutral-900"
             >
-              Upload Another File
+              Upload another file
             </button>
           </div>
         </div>
@@ -346,133 +333,106 @@ export function QuoteView({
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white sm:text-3xl">
-            Upload 3D File &amp; Instant Quote
-          </h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Drop an <code>.STL</code> to inspect layers, scale live &amp; get an instant ₹ quote—ships
-            tracked anywhere in India.
+          <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">Get an Instant Quote</h1>
+          <p className="mt-1 text-sm text-neutral-500">
+            Upload your 3D file to preview it and see your price immediately.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-4 text-xs font-medium text-neutral-500">
           <button
             type="button"
             onClick={onSwitchToBuilder}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+            className="underline underline-offset-4 hover:text-neutral-900"
           >
-            <Wand2 className="h-3.5 w-3.5" />
-            Create Custom 3D Part
+            Use 3D Builder
           </button>
           <button
             type="button"
             onClick={onSwitchToChat}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20"
+            className="underline underline-offset-4 hover:text-neutral-900"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            No File? Pitch Idea to AI
+            No file? Pitch an idea
           </button>
         </div>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-12">
-        {/* LEFT COLUMN: UPLOAD + 3D VIEWER */}
+        {/* LEFT: CLEAN 3D STAGE OR DROP ZONE */}
         <div className="space-y-4 lg:col-span-7">
-          {/* Drag & Drop Zone */}
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".stl,.step,.stp,.3mf,.obj"
+            className="hidden"
+            onChange={(e) => {
+              const chosen = e.target.files?.[0];
+              if (chosen) void handleFileSelected(chosen);
             }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDragging(false);
-              const dropped = e.dataTransfer.files?.[0];
-              if (dropped) void handleFileSelected(dropped);
-            }}
-            onClick={() => fileInputRef.current?.click()}
-            className={`cursor-pointer rounded-2xl border-2 border-dashed p-6 text-center transition ${
-              isDragging
-                ? 'border-emerald-400 bg-emerald-500/10'
-                : 'border-zinc-700 bg-zinc-900/50 hover:border-emerald-500/50 hover:bg-zinc-900'
-            }`}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".stl,.step,.stp,.3mf,.obj"
-              className="hidden"
-              onChange={(e) => {
-                const chosen = e.target.files?.[0];
-                if (chosen) void handleFileSelected(chosen);
+          />
+
+          {!file ? (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
               }}
-            />
-            <UploadCloud className="mx-auto h-9 w-9 text-emerald-400" />
-            <div className="mt-2 text-sm font-semibold text-white">
-              {file ? `Loaded: ${file.name}` : 'Drag & drop your 3D file here, or click to browse'}
-            </div>
-            <div className="mt-1 text-xs text-zinc-400">
-              Supports <code>.STL</code> (live 3D layer preview + scaling), <code>.STEP</code>,{' '}
-              <code>.3MF</code>, <code>.OBJ</code> • Max 50 MB
-            </div>
-          </div>
-
-          {/* 1-Click Sample STL Test Buttons */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-zinc-500">Try a live sample STL:</span>
-            <button
-              type="button"
-              onClick={() => void loadSample('enclosure')}
-              className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-zinc-300 transition hover:border-emerald-500/40 hover:text-white"
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                const dropped = e.dataTransfer.files?.[0];
+                if (dropped) void handleFileSelected(dropped);
+              }}
+              onClick={() => fileInputRef.current?.click()}
+              className={`flex h-[420px] cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed bg-white p-8 text-center transition ${
+                isDragging
+                  ? 'border-neutral-900 bg-neutral-50'
+                  : 'border-neutral-300 hover:border-neutral-900'
+              }`}
             >
-              ESP32 Enclosure
-            </button>
-            <button
-              type="button"
-              onClick={() => void loadSample('bracket')}
-              className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-zinc-300 transition hover:border-emerald-500/40 hover:text-white"
-            >
-              Drone L-Bracket
-            </button>
-            <button
-              type="button"
-              onClick={() => void loadSample('qr_stand')}
-              className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-zinc-300 transition hover:border-emerald-500/40 hover:text-white"
-            >
-              2-Tone UPI QR Stand
-            </button>
-          </div>
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-900">
+                <Upload className="h-5 w-5" />
+              </div>
+              <div className="mt-4 text-base font-semibold text-neutral-900">
+                Drop your 3D file here, or click to browse
+              </div>
+              <div className="mt-1 text-xs text-neutral-400">
+                STL, STEP, 3MF or OBJ · Up to 50 MB
+              </div>
 
-          {parseError && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{parseError}</span>
-            </div>
-          )}
-
-          {/* Smart Inch-to-mm Auto Detector */}
-          {looksLikeInches && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-              <span>
-                ⚠️ This STL looks tiny ({stlMetrics?.dimensionsMm.x}×{stlMetrics?.dimensionsMm.y}×
-                {stlMetrics?.dimensionsMm.z} mm). Was it exported in <strong>inches</strong>?
-              </span>
-              <button
-                type="button"
-                onClick={() => setInchConverted(true)}
-                className="rounded-lg bg-amber-400 px-3 py-1 font-bold text-zinc-950 hover:bg-amber-300"
+              <div
+                className="mt-8 flex flex-wrap items-center justify-center gap-2 text-xs text-neutral-500"
+                onClick={(e) => e.stopPropagation()}
               >
-                Fix: Convert Inches → mm (×25.4)
-              </button>
+                <span>Or try a sample:</span>
+                <button
+                  type="button"
+                  onClick={() => void loadSample('enclosure')}
+                  className="rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 font-medium text-neutral-700 hover:border-neutral-400"
+                >
+                  Electronics Box
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void loadSample('bracket')}
+                  className="rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 font-medium text-neutral-700 hover:border-neutral-400"
+                >
+                  Wall Bracket
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void loadSample('qr_stand')}
+                  className="rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 font-medium text-neutral-700 hover:border-neutral-400"
+                >
+                  QR Stand
+                </button>
+              </div>
             </div>
-          )}
-
-          {/* 3D Viewport + Live Scale Slider */}
-          {stlMetrics && file ? (
+          ) : stlMetrics ? (
             <div className="space-y-3">
               <StlViewport
                 metrics={stlMetrics}
@@ -481,113 +441,111 @@ export function QuoteView({
                 scaleFactor={effectiveScale}
                 fileName={file.name}
               />
-
-              {/* Live Part Scale Control */}
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-2.5 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-medium text-zinc-300">
-                  <Maximize2 className="h-3.5 w-3.5 text-emerald-400" />
-                  Scale Part:
-                </span>
-                <input
-                  type="range"
-                  min={50}
-                  max={200}
-                  step={5}
-                  value={scalePct}
-                  onChange={(e) => setScalePct(Number(e.target.value))}
-                  className="flex-1 accent-emerald-500"
-                />
-                <span className="font-mono font-semibold text-white">{scalePct}%</span>
-                {scalePct !== 100 && (
-                  <button
-                    type="button"
-                    onClick={() => setScalePct(100)}
-                    className="rounded bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300 hover:text-white"
-                  >
-                    Reset
-                  </button>
-                )}
+              <div className="flex items-center justify-between px-1 text-xs text-neutral-500">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="font-medium text-neutral-700 underline underline-offset-4 hover:text-neutral-900"
+                >
+                  Replace file
+                </button>
+                <span>Drag to rotate · Scroll to zoom</span>
               </div>
-            </div>
-          ) : file ? (
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-8 text-center">
-              <FileCode2 className="mx-auto h-10 w-10 text-emerald-400" />
-              <div className="mt-3 font-mono text-sm font-semibold text-white">{file.name}</div>
-              <div className="mt-1 text-xs text-zinc-400">
-                {(file.size / 1024).toFixed(1)} KB • Ready for native Bambu Studio slicing
-              </div>
-              <p className="mx-auto mt-3 max-w-md text-xs text-zinc-400">
-                Browser 3D preview runs on <code>.STL</code> files. Your{' '}
-                <code>.{file.name.split('.').pop()?.toUpperCase()}</code> file is fully supported—we
-                slice it directly in Bambu Studio and confirm the exact gram weight before printing.
-              </p>
             </div>
           ) : (
-            <div className="flex h-[320px] flex-col items-center justify-center rounded-2xl border border-zinc-800/80 bg-zinc-950/70 bg-cad-grid p-8 text-center">
-              <Box className="h-12 w-12 text-zinc-700" />
-              <div className="mt-3 text-sm font-medium text-zinc-400">
-                Interactive Bambu Lab P2S Build Plate (256 × 256 × 256 mm)
-              </div>
-              <p className="mt-1 max-w-sm text-xs text-zinc-500">
-                Upload an <code>.STL</code> file or click one of the sample models above to inspect
-                layers, scale live, preview 2-tone swaps, and get an instant ₹ quote.
+            <div className="flex h-[360px] flex-col items-center justify-center rounded-3xl border border-neutral-200 bg-white p-8 text-center">
+              <FileCode2 className="h-10 w-10 text-neutral-400" />
+              <div className="mt-3 text-sm font-semibold text-neutral-900">{file.name}</div>
+              <p className="mt-1.5 max-w-sm text-xs text-neutral-500">
+                File uploaded. 3D browser preview works on STL files—we&apos;ll inspect this file
+                and confirm your exact price on WhatsApp.
               </p>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="mt-4 text-xs font-medium text-neutral-700 underline underline-offset-4"
+              >
+                Choose a different file
+              </button>
             </div>
           )}
 
-          {/* Material Selector Grid */}
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-white">1. Choose Bambu P2S Filament</h2>
-              <span className="font-mono text-xs text-emerald-300">
-                Selected: {activeMaterial.name} (₹{activeMaterial.pricePerGramInr}/g)
-              </span>
+          {parseError && (
+            <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{parseError}</span>
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {MATERIALS.map((mat) => {
-                const selected = mat.id === materialId;
-                return (
-                  <button
-                    key={mat.id}
-                    type="button"
-                    onClick={() => setMaterialId(mat.id)}
-                    className={`rounded-xl border p-3 text-left transition ${
-                      selected
-                        ? 'border-emerald-500 bg-emerald-500/10'
-                        : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-white">{mat.name}</span>
-                      <span className="font-mono text-xs font-semibold text-amber-300">
-                        ₹{mat.pricePerGramInr}/g
-                      </span>
-                    </div>
-                    <div className="mt-1 text-[11px] text-zinc-400">{mat.description}</div>
-                    <div className="mt-2 flex items-center gap-2 font-mono text-[10px] text-zinc-500">
-                      <span>Max {mat.heatResistanceC}°C</span>
-                      <span>•</span>
-                      <span>{mat.outdoorSafe ? 'Outdoor/UV OK' : 'Indoor'}</span>
-                    </div>
-                  </button>
-                );
-              })}
+          )}
+
+          {looksLikeInches && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              <span>This model looks very small. Was it saved in inches?</span>
+              <button
+                type="button"
+                onClick={() => setInchConverted(true)}
+                className="rounded-full bg-neutral-900 px-3 py-1 font-medium text-white hover:bg-neutral-700"
+              >
+                Convert Inches → mm
+              </button>
             </div>
-          </div>
+          )}
         </div>
 
-        {/* RIGHT COLUMN: CONFIGURATOR + LIVE QUOTE + CHECKOUT */}
-        <form onSubmit={handleSubmit} className="space-y-4 lg:col-span-5">
-          {/* Print Settings Card */}
-          <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-            <h2 className="text-sm font-bold text-white">2. Print Settings &amp; Delivery</h2>
+        {/* RIGHT: CLEAN, CALM ORDER PANEL */}
+        <form onSubmit={handleSubmit} className="lg:col-span-5">
+          <div className="space-y-6 rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm">
+            {/* Price Header */}
+            <div className="flex items-baseline justify-between border-b border-neutral-100 pb-5">
+              <div>
+                <div className="text-xs font-medium text-neutral-400">Estimated Total</div>
+                <div className="mt-0.5 text-3xl font-extrabold tracking-tight text-neutral-900">
+                  ₹{quote.totalInr.toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="text-right text-xs text-neutral-400">
+                <div>{activeMaterial.name.split(' ')[0]}</div>
+                <div>{quote.deliveryFeeInr === 0 ? 'Free delivery' : `+ ₹${quote.deliveryFeeInr} delivery`}</div>
+              </div>
+            </div>
 
-            {/* Color Swatches */}
+            {/* 1. Simple Material Picker */}
             <div>
-              <label className="text-xs font-medium text-zinc-400">
-                Single-Color Filament ({activeColor.name})
-              </label>
-              <div className="mt-2 flex flex-wrap gap-2">
+              <label className="text-xs font-semibold text-neutral-700">Material</label>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {PRIMARY_MATERIAL_CHOICES.map((m) => {
+                  const selected = materialId === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setMaterialId(m.id)}
+                      className={`rounded-2xl border px-3.5 py-2.5 text-left transition ${
+                        selected
+                          ? 'border-neutral-900 bg-neutral-900 text-white'
+                          : 'border-neutral-200 bg-white text-neutral-800 hover:border-neutral-400'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">{m.title}</div>
+                      <div
+                        className={`mt-0.5 text-[11px] ${
+                          selected ? 'text-neutral-300' : 'text-neutral-400'
+                        }`}
+                      >
+                        {m.hint}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Clean Color Dots */}
+            <div>
+              <div className="flex items-center justify-between text-xs">
+                <label className="font-semibold text-neutral-700">Color</label>
+                <span className="text-neutral-400">{activeColor.name}</span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2.5">
                 {FILAMENT_COLORS.map((col) => {
                   const selected = col.id === colorId;
                   return (
@@ -595,233 +553,213 @@ export function QuoteView({
                       key={col.id}
                       type="button"
                       onClick={() => setColorId(col.id)}
-                      title={`${col.name} (${col.finish})`}
-                      className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                      title={col.name}
+                      className={`h-7 w-7 rounded-full border transition ${
                         selected
-                          ? 'border-emerald-400 bg-emerald-500/15 text-white'
-                          : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700'
+                          ? 'scale-110 ring-2 ring-neutral-900 ring-offset-2'
+                          : 'border-neutral-300 hover:scale-105'
                       }`}
-                    >
-                      <span
-                        className="h-3.5 w-3.5 rounded-full border border-white/25"
-                        style={{ backgroundColor: col.hex }}
-                      />
-                      <span className="hidden sm:inline">{col.name}</span>
-                    </button>
+                      style={{ backgroundColor: col.hex }}
+                    />
                   );
                 })}
               </div>
             </div>
 
-            {/* Pause-at-Layer 2-Tone Toggle */}
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
-              <input
-                type="checkbox"
-                checked={twoToneLayerSwap}
-                onChange={(e) => setTwoToneLayerSwap(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-emerald-500"
-              />
-              <div className="text-xs">
-                <div className="font-semibold text-white">
-                  Add Pause-at-Layer 2-Tone Color Swap (+₹
-                  {STUDIO_CONFIG.pricing.layerSwapTwoToneFeeInr})
-                </div>
-                <div className="text-zinc-400">
-                  Ideal for raised text, UPI QR codes, logos, and nameplates on our P2S.
-                </div>
-              </div>
-            </label>
-
-            {/* Layer Height & Infill */}
-            <div className="grid gap-3 sm:grid-cols-2">
+            {/* 3. Quantity & Delivery */}
+            <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="text-xs font-medium text-zinc-400">Layer Resolution</label>
-                <select
-                  value={layerHeightId}
-                  onChange={(e) => setLayerHeightId(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
-                >
-                  {LAYER_HEIGHTS.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-zinc-400">Infill Strength</label>
-                <select
-                  value={infillPercent}
-                  onChange={(e) => setInfillPercent(Number(e.target.value))}
-                  className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
-                >
-                  {INFILL_OPTIONS.map((i) => (
-                    <option key={i.percent} value={i.percent}>
-                      {i.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Quantity + Delivery */}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs font-medium text-zinc-400">
-                  Quantity {quote.discountPct > 0 && `(${quote.discountPct}% off!)`}
-                </label>
+                <label className="text-xs font-semibold text-neutral-700">Qty</label>
                 <input
                   type="number"
                   min={1}
                   max={500}
                   value={quantity}
                   onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
-                  className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm font-medium text-neutral-900 focus:border-neutral-900 focus:bg-white focus:outline-none"
                 />
               </div>
-              <div>
-                <label className="text-xs font-medium text-zinc-400">Shipping / Pickup</label>
+              <div className="col-span-2">
+                <label className="text-xs font-semibold text-neutral-700">Delivery</label>
                 <select
                   value={deliveryId}
                   onChange={(e) => setDeliveryId(e.target.value as DeliveryOption['id'])}
-                  className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:bg-white focus:outline-none"
                 >
                   {DELIVERY_OPTIONS.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.label} ({d.feeInr === 0 ? 'Free' : `₹${d.feeInr}`})
+                      {d.id === 'courier_india'
+                        ? 'Pan-India Courier (Free ≥ ₹1,500)'
+                        : d.id === 'porter_north_blr'
+                        ? 'Bengaluru Express (₹110)'
+                        : 'Pickup — Devanahalli (Free)'}
                     </option>
                   ))}
                 </select>
               </div>
             </div>
 
-            {/* Free Pan-India Shipping Banner */}
-            {deliveryId === 'courier_india' && (
-              <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-emerald-300">
-                <Truck className="h-4 w-4 shrink-0" />
-                {remainingForFreeShipping === 0 ? (
-                  <span>
-                    <strong>FREE Pan-India Air Shipping unlocked!</strong> (Orders ≥ ₹1,500)
-                  </span>
+            {/* Collapsible Advanced Options (Progressive Disclosure!) */}
+            <div className="border-t border-neutral-100 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="flex w-full items-center justify-between text-xs font-medium text-neutral-500 hover:text-neutral-900"
+              >
+                <span>Advanced options (specialty plastics, strength, scale, 2-tone)</span>
+                {showAdvanced ? (
+                  <ChevronUp className="h-4 w-4" />
                 ) : (
-                  <span>
-                    Pan-India tracked courier ₹120 —{' '}
-                    <strong>add ₹{remainingForFreeShipping}</strong> (or increase qty) for FREE
-                    shipping!
-                  </span>
+                  <ChevronDown className="h-4 w-4" />
                 )}
-              </div>
-            )}
-          </div>
+              </button>
 
-          {/* LIVE QUOTE SUMMARY */}
-          <div className="rounded-2xl border border-emerald-500/30 bg-zinc-900/90 p-5">
-            <div className="flex items-baseline justify-between">
-              <div>
-                <div className="font-mono text-[11px] uppercase tracking-wider text-emerald-400">
-                  {stlMetrics ? 'Instant P2S Estimate' : 'Ballpark Estimate'}
-                </div>
-                <div className="mt-0.5 text-3xl font-extrabold text-white">
-                  ₹{quote.totalInr.toLocaleString('en-IN')}
-                </div>
-              </div>
-              <div className="text-right font-mono text-xs text-zinc-400">
-                <div>~{quote.weightPerUnitGrams} g / pc</div>
-                <div>~{quote.hoursPerUnit} hrs / pc</div>
-              </div>
-            </div>
+              {showAdvanced && (
+                <div className="mt-4 space-y-3.5 rounded-2xl bg-neutral-50 p-4 text-xs">
+                  <div>
+                    <label className="font-medium text-neutral-600">All Materials</label>
+                    <select
+                      value={materialId}
+                      onChange={(e) => setMaterialId(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900"
+                    >
+                      {MATERIALS.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} — ₹{m.pricePerGramInr}/g
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-            <div className="mt-4 space-y-1.5 border-t border-zinc-800 pt-3 text-xs text-zinc-400">
-              <div className="flex justify-between">
-                <span>
-                  Print ({quantity} × ₹{quote.unitPriceInr}) + Setup ₹
-                  {STUDIO_CONFIG.pricing.setupHandlingInr}
-                </span>
-                <span className="font-mono text-zinc-200">₹{quote.subtotalInr}</span>
-              </div>
-              {quote.discountInr > 0 && (
-                <div className="flex justify-between text-emerald-400">
-                  <span>Batch Discount ({quote.discountPct}%)</span>
-                  <span className="font-mono">-₹{quote.discountInr}</span>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="font-medium text-neutral-600">Finish Quality</label>
+                      <select
+                        value={layerHeightId}
+                        onChange={(e) => setLayerHeightId(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-900"
+                      >
+                        {LAYER_HEIGHTS.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.id === 'fine'
+                              ? 'Fine Detail'
+                              : l.id === 'standard'
+                              ? 'Standard'
+                              : 'Fast Draft'}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="font-medium text-neutral-600">Strength</label>
+                      <select
+                        value={infillPercent}
+                        onChange={(e) => setInfillPercent(Number(e.target.value))}
+                        className="mt-1 w-full rounded-xl border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-900"
+                      >
+                        {INFILL_OPTIONS.map((i) => (
+                          <option key={i.percent} value={i.percent}>
+                            {i.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {stlMetrics && (
+                    <div>
+                      <div className="flex justify-between font-medium text-neutral-600">
+                        <span>Scale size</span>
+                        <span>{scalePct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={50}
+                        max={200}
+                        step={5}
+                        value={scalePct}
+                        onChange={(e) => setScalePct(Number(e.target.value))}
+                        className="mt-1 w-full accent-neutral-900"
+                      />
+                    </div>
+                  )}
+
+                  <label className="flex cursor-pointer items-center gap-2 text-neutral-700">
+                    <input
+                      type="checkbox"
+                      checked={twoToneLayerSwap}
+                      onChange={(e) => setTwoToneLayerSwap(e.target.checked)}
+                      className="accent-neutral-900"
+                    />
+                    <span>
+                      2-Tone raised text/logo (+₹{STUDIO_CONFIG.pricing.layerSwapTwoToneFeeInr})
+                    </span>
+                  </label>
                 </div>
               )}
-              {quote.twoToneFeeInr > 0 && (
-                <div className="flex justify-between">
-                  <span>Pause-at-Layer 2-Tone Swap</span>
-                  <span className="font-mono text-zinc-200">+₹{quote.twoToneFeeInr}</span>
-                </div>
-              )}
-              {quote.appliedMinimumOrder && (
-                <div className="flex justify-between text-amber-300">
-                  <span>Minimum order floor applied</span>
-                  <span className="font-mono">₹{STUDIO_CONFIG.pricing.minimumOrderInr}</span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span>{DELIVERY_OPTIONS.find((d) => d.id === deliveryId)?.label}</span>
-                <span className="font-mono text-emerald-300">
-                  {quote.deliveryFeeInr === 0 ? 'FREE' : `₹${quote.deliveryFeeInr}`}
-                </span>
-              </div>
             </div>
-          </div>
 
-          {/* CUSTOMER DETAILS */}
-          <div className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-            <h2 className="text-sm font-bold text-white">3. Shipping &amp; Contact Details</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <input
-                type="text"
-                required
-                placeholder="Your Name *"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
-              />
-              <input
-                type="tel"
-                required
-                placeholder="WhatsApp / Phone *"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
-              />
+            {/* 4. Minimal Contact Inputs */}
+            <div className="space-y-2.5 border-t border-neutral-100 pt-5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  required
+                  placeholder="Your Name *"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  className="rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-sm text-neutral-900 placeholder-neutral-400 focus:border-neutral-900 focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="tel"
+                  required
+                  placeholder="WhatsApp No. *"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  className="rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-sm text-neutral-900 placeholder-neutral-400 focus:border-neutral-900 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              {deliveryId !== 'pickup' && (
+                <input
+                  type="text"
+                  placeholder="Delivery City & Pin Code"
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-sm text-neutral-900 placeholder-neutral-400 focus:border-neutral-900 focus:bg-white focus:outline-none"
+                />
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowExtraDetails((v) => !v)}
+                className="text-xs text-neutral-400 hover:text-neutral-700"
+              >
+                {showExtraDetails ? 'Hide notes' : '+ Add email or special notes'}
+              </button>
+
+              {showExtraDetails && (
+                <div className="space-y-2.5 pt-1">
+                  <input
+                    type="email"
+                    placeholder="Email (optional)"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-sm text-neutral-900 placeholder-neutral-400 focus:border-neutral-900 focus:bg-white focus:outline-none"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Any special instructions..."
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-sm text-neutral-900 placeholder-neutral-400 focus:border-neutral-900 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              )}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <input
-                type="email"
-                placeholder="Email (optional)"
-                value={customerEmail}
-                onChange={(e) => setCustomerEmail(e.target.value)}
-                className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
-              />
-              <input
-                type="text"
-                placeholder="Company / College (optional)"
-                value={customerOrg}
-                onChange={(e) => setCustomerOrg(e.target.value)}
-                className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-            {deliveryId !== 'pickup' && (
-              <input
-                type="text"
-                placeholder="Full Delivery Address, City & Pin Code (Anywhere in India)"
-                value={deliveryAddress}
-                onChange={(e) => setDeliveryAddress(e.target.value)}
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
-              />
-            )}
-            <textarea
-              rows={2}
-              placeholder="Any tolerances, print orientation, heat-set inserts, or deadline notes..."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
-            />
 
             {submitError && (
-              <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+              <div className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
                 {submitError}
               </div>
             )}
@@ -829,15 +767,15 @@ export function QuoteView({
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-bold text-zinc-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:opacity-50"
             >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Uploading File &amp; Sending Order...
+                  Sending Order...
                 </>
               ) : (
-                <>Submit Order &amp; Confirm on WhatsApp</>
+                <>Request Print · ₹{quote.totalInr.toLocaleString('en-IN')}</>
               )}
             </button>
           </div>

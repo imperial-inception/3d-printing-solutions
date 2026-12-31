@@ -128,7 +128,7 @@ export function buildOwnerQuoteWhatsAppUrl(
           `Hi ${submission.customerName}, greetings from *${STUDIO_CONFIG.brandName}*!`,
           `We reviewed your 3D print order *${submission.id}* (\`${submission.fileName}\`).`,
           price ? `✅ *Confirmed Total Quote:* ₹${price}` : '',
-          `⏱️ *Turnaround:* Ready on our Bambu Lab P2S in 24–48 hrs.`,
+          `⏱️ *Turnaround:* Ready to dispatch in 24–48 hrs.`,
           upiId && upiId !== 'yourname@upi'
             ? `💳 To start printing, please send 50% advance via UPI to *${upiId}* and reply with a screenshot.`
             : `💳 Reply "CONFIRM" and I'll share our UPI QR to start printing right away!`,
@@ -137,7 +137,7 @@ export function buildOwnerQuoteWhatsAppUrl(
           `Hi ${submission.customerName}, greetings from *${STUDIO_CONFIG.brandName}*!`,
           `We reviewed your custom idea brief *${submission.id}* (*${submission.brief.title}*).`,
           price
-            ? `✅ *Estimated CAD + Bambu P2S Print Total:* ₹${price}`
+            ? `✅ *Estimated Design + 3D Print Total:* ₹${price}`
             : `✅ *Estimated Range:* CAD ${submission.brief.estimatedCadFeeRangeInr} + Print ${submission.brief.estimatedPrintRangeInr}`,
           `Next step: I will model the 3D CAD and send you a screenshot for approval before printing.`,
           upiId && upiId !== 'yourname@upi'

@@ -30,20 +30,12 @@ import {
 import { buildOwnerQuoteWhatsAppUrl, calculateP2SProfit } from '../utils/pricing';
 
 const STATUS_OPTIONS: Array<{ value: OrderStatus; label: string; badge: string }> = [
-  { value: 'new', label: 'New', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-  { value: 'quoted', label: 'Quoted', badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
-  {
-    value: 'printing',
-    label: 'Printing on P2S',
-    badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  },
-  {
-    value: 'ready',
-    label: 'Ready for Pickup/Delivery',
-    badge: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
-  },
-  { value: 'completed', label: 'Completed', badge: 'bg-zinc-800 text-zinc-300 border-zinc-700' },
-  { value: 'cancelled', label: 'Cancelled', badge: 'bg-red-500/10 text-red-400 border-red-500/30' },
+  { value: 'new', label: 'New', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { value: 'quoted', label: 'Quoted', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
+  { value: 'printing', label: 'Printing', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  { value: 'ready', label: 'Ready / Shipped', badge: 'bg-violet-50 text-violet-800 border-violet-200' },
+  { value: 'completed', label: 'Completed', badge: 'bg-neutral-100 text-neutral-700 border-neutral-200' },
+  { value: 'cancelled', label: 'Cancelled', badge: 'bg-red-50 text-red-700 border-red-200' },
 ];
 
 export function AdminView() {
@@ -62,12 +54,11 @@ export function AdminView() {
   const [aiMode, setAiMode] = useState<'gemini' | 'guided'>('guided');
   const [toast, setToast] = useState<string | null>(null);
 
-  // Editable detail fields
   const [quoteDraft, setQuoteDraft] = useState('');
   const [notesDraft, setNotesDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Bambu P2S Profit Calculator state
+  // Private Owner Cost & Profit Calculator
   const [calcMatId, setCalcMatId] = useState('petg');
   const [spoolCost, setSpoolCost] = useState(1500);
   const [gramsUsed, setGramsUsed] = useState(65);
@@ -89,11 +80,9 @@ export function AdminView() {
     try {
       const items = await fetchAdminSubmissions(pin);
       setSubmissions(items);
-      if (items.length > 0 && !selectedId) {
-        selectItem(items[0]);
-      }
+      if (items.length > 0 && !selectedId) selectItem(items[0]);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to refresh inbox');
+      showToast(err instanceof Error ? err.message : 'Refresh failed');
     } finally {
       setLoading(false);
     }
@@ -123,7 +112,7 @@ export function AdminView() {
       setUpiId(res.upiId);
       await loadInbox(pinInput);
     } catch {
-      setAuthError('Wrong PIN. Default PIN in .env is 1234.');
+      setAuthError('Incorrect PIN (default is 1234).');
     } finally {
       setVerifying(false);
     }
@@ -133,7 +122,7 @@ export function AdminView() {
     if (!adminPin) return;
     const updated = await patchAdminSubmission(adminPin, id, { status });
     setSubmissions((prev) => prev.map((s) => (s.id === id ? updated : s)));
-    showToast(`Marked ${id} as "${status}"`);
+    showToast(`Updated ${id} → ${status}`);
   };
 
   const handleSaveDetails = async (id: string) => {
@@ -144,7 +133,7 @@ export function AdminView() {
       ownerNotes: notesDraft,
     });
     setSubmissions((prev) => prev.map((s) => (s.id === id ? updated : s)));
-    showToast(`Saved quote & notes for ${id}`);
+    showToast(`Saved quote for ${id}`);
   };
 
   const handleDelete = async (id: string) => {
@@ -161,7 +150,7 @@ export function AdminView() {
       headers: { 'x-admin-pin': adminPin },
     });
     if (!res.ok) {
-      showToast('File download failed');
+      showToast('Download requires the Node backend');
       return;
     }
     const blob = await res.blob();
@@ -176,39 +165,14 @@ export function AdminView() {
   const handleTestTelegram = async () => {
     if (!adminPin) return;
     const res = await testAdminTelegram(adminPin);
-    if (res.ok) {
-      showToast('Test Telegram alert sent to your phone!');
-    } else {
-      showToast(res.error || 'Set TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID in .env first');
-    }
+    showToast(res.ok ? 'Test Telegram alert sent!' : res.error || 'Telegram not configured');
   };
 
-  const copyBriefMarkdown = (item: StudioSubmission) => {
+  const copySummary = (item: StudioSubmission) => {
     const md =
       item.kind === 'file_order'
-        ? [
-            `# 3D Print Order ${item.id}`,
-            `- Customer: ${item.customerName} (${item.customerPhone})`,
-            `- File: ${item.fileName}`,
-            `- Material: ${item.materialId} | Color: ${item.colorId} | Infill: ${item.infillPercent}% | Qty: ${item.quantity}`,
-            `- Est. Quote: ₹${item.estimatedTotalInr} | Final Quote: ${item.finalQuoteInr ? `₹${item.finalQuoteInr}` : 'Pending'}`,
-            item.notes ? `- Notes: ${item.notes}` : '',
-          ]
-            .filter(Boolean)
-            .join('\n')
-        : [
-            `# Custom CAD Brief ${item.id} — ${item.brief.title}`,
-            `- Customer: ${item.customerName} (${item.customerPhone}) — ${item.customerArea || 'Devanahalli'}`,
-            `- Category: ${item.brief.category}`,
-            `- Summary: ${item.brief.summary}`,
-            `- Dimensions: ${item.brief.dimensionsMm} (${item.brief.fitsP2S ? 'Fits P2S' : 'Split required'})`,
-            `- Environment: ${item.brief.environment}`,
-            `- Material: ${item.brief.recommendedMaterialId} (${item.brief.colorPreference})${item.brief.twoToneLayerSwap ? ' + 2-Tone Layer Swap' : ''}`,
-            `- Quantity: ${item.brief.quantity} | Deadline: ${item.brief.deadline}`,
-            `- CAD Est: ${item.brief.estimatedCadFeeRangeInr} | Print Est: ${item.brief.estimatedPrintRangeInr}`,
-            `- Notes: ${item.brief.printabilityNotes}`,
-          ].join('\n');
-
+        ? `${item.id} | ${item.customerName} (${item.customerPhone}) | ${item.fileName} | ${item.materialId} | Qty ${item.quantity} | ₹${item.finalQuoteInr ?? item.estimatedTotalInr}`
+        : `${item.id} | ${item.customerName} (${item.customerPhone}) | ${item.brief.title} | ${item.brief.dimensionsMm} | ${item.brief.summary}`;
     void navigator.clipboard.writeText(md);
     setCopiedId(item.id);
     setTimeout(() => setCopiedId(null), 2000);
@@ -242,18 +206,17 @@ export function AdminView() {
 
   if (!adminPin) {
     return (
-      <div className="mx-auto max-w-md px-4 py-16">
+      <div className="mx-auto max-w-sm px-4 py-20">
         <form
           onSubmit={handleLogin}
-          className="rounded-2xl border border-zinc-800 bg-zinc-900/90 p-7 text-center shadow-2xl"
+          className="rounded-3xl border border-neutral-200 bg-white p-8 text-center shadow-sm"
         >
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
-            <Lock className="h-6 w-6" />
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-900">
+            <Lock className="h-5 w-5" />
           </div>
-          <h1 className="mt-4 text-xl font-bold text-white">Studio Owner Inbox</h1>
-          <p className="mt-1 text-xs text-zinc-400">
-            Enter your Admin PIN to manage STL orders, AI CAD briefs &amp; your Bambu P2S profit
-            calculator. (Default PIN: <code className="text-emerald-300">1234</code>)
+          <h1 className="mt-4 text-xl font-bold text-neutral-900">Studio Owner Login</h1>
+          <p className="mt-1 text-xs text-neutral-500">
+            Manage incoming orders, CAD briefs &amp; profit math.
           </p>
 
           <input
@@ -261,17 +224,17 @@ export function AdminView() {
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value)}
             placeholder="Enter PIN (default 1234)"
-            className="mt-5 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-center font-mono text-base tracking-widest text-white focus:border-emerald-500 focus:outline-none"
+            className="mt-5 w-full rounded-full border border-neutral-200 bg-neutral-50 px-4 py-3 text-center text-sm tracking-widest text-neutral-900 focus:border-neutral-900 focus:bg-white focus:outline-none"
           />
 
-          {authError && <div className="mt-3 text-xs text-red-400">{authError}</div>}
+          {authError && <div className="mt-3 text-xs text-red-600">{authError}</div>}
 
           <button
             type="submit"
             disabled={verifying}
-            className="mt-4 w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-60"
+            className="mt-4 w-full rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white hover:bg-neutral-700 disabled:opacity-50"
           >
-            {verifying ? 'Checking PIN...' : 'Unlock Studio Inbox'}
+            {verifying ? 'Checking...' : 'Unlock'}
           </button>
         </form>
       </div>
@@ -279,72 +242,60 @@ export function AdminView() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-xl border border-emerald-500/40 bg-zinc-900 px-4 py-3 text-xs font-medium text-emerald-300 shadow-2xl">
+        <div className="fixed bottom-5 right-5 z-50 rounded-full bg-neutral-900 px-5 py-3 text-xs font-medium text-white shadow-lg">
           {toast}
         </div>
       )}
 
-      {/* TOP BAR */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">Studio Owner Dashboard</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-zinc-400">
-            <span>
-              AI Chat:{' '}
-              <strong className={aiMode === 'gemini' ? 'text-emerald-400' : 'text-amber-300'}>
-                {aiMode === 'gemini' ? 'Gemini Live' : 'Guided Fallback'}
-              </strong>
-            </span>
-            <span>•</span>
-            <span>
-              Telegram Alerts:{' '}
-              <strong className={telegramEnabled ? 'text-emerald-400' : 'text-zinc-300'}>
-                {telegramEnabled ? 'Connected' : 'Configure in .env'}
-              </strong>
-            </span>
-          </div>
+          <h1 className="text-2xl font-bold text-neutral-900">Studio Admin</h1>
+          <p className="mt-1 text-xs text-neutral-500">
+            AI: {aiMode === 'gemini' ? 'Gemini Live' : 'Guided'} · Telegram:{' '}
+            {telegramEnabled ? 'Connected' : 'Configure in .env'}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl border border-zinc-800 bg-zinc-900 p-1">
+          <div className="inline-flex rounded-full border border-neutral-200 bg-white p-1">
             <button
               type="button"
               onClick={() => setTab('inbox')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                tab === 'inbox' ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-400 hover:text-white'
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium ${
+                tab === 'inbox' ? 'bg-neutral-900 text-white' : 'text-neutral-500 hover:text-neutral-900'
               }`}
             >
               <Inbox className="h-3.5 w-3.5" />
-              Orders &amp; Briefs ({submissions.length})
+              Orders ({submissions.length})
             </button>
             <button
               type="button"
               onClick={() => setTab('calculator')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium ${
                 tab === 'calculator'
-                  ? 'bg-emerald-500 text-zinc-950'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-neutral-900 text-white'
+                  : 'text-neutral-500 hover:text-neutral-900'
               }`}
             >
               <Calculator className="h-3.5 w-3.5" />
-              P2S Profit Calculator
+              Profit Calculator
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => void handleTestTelegram()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 hover:border-emerald-500/40 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3.5 py-2 text-xs font-medium text-neutral-700 hover:border-neutral-400"
           >
-            <Bell className="h-3.5 w-3.5 text-amber-400" />
+            <Bell className="h-3.5 w-3.5" />
             Test Telegram
           </button>
           <button
             type="button"
             onClick={() => void loadInbox(adminPin)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3.5 py-2 text-xs font-medium text-neutral-700 hover:border-neutral-400"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -352,27 +303,25 @@ export function AdminView() {
         </div>
       </div>
 
-      {/* TAB 1: ORDERS & CAD BRIEFS INBOX */}
       {tab === 'inbox' ? (
         <div className="grid gap-6 lg:grid-cols-12">
-          {/* LIST COLUMN */}
           <div className="space-y-3 lg:col-span-5">
             <div className="flex gap-1.5">
               {(
                 [
                   ['all', 'All'],
-                  ['file_order', 'STL Orders'],
-                  ['idea_brief', 'AI Idea Briefs'],
+                  ['file_order', '3D Files'],
+                  ['idea_brief', 'Ideas'],
                 ] as const
               ).map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setFilter(key)}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                  className={`rounded-full px-3 py-1 text-xs font-medium ${
                     filter === key
-                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                      : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'
+                      ? 'bg-neutral-900 text-white'
+                      : 'border border-neutral-200 bg-white text-neutral-600'
                   }`}
                 >
                   {label}
@@ -381,13 +330,11 @@ export function AdminView() {
             </div>
 
             {filtered.length === 0 ? (
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-8 text-center text-sm text-zinc-400">
-                No customer orders or CAD briefs yet. Try submitting a sample STL in{' '}
-                <strong className="text-white">Upload &amp; Quote</strong> or chatting in{' '}
-                <strong className="text-white">AI Idea Studio</strong>!
+              <div className="rounded-3xl border border-neutral-200 bg-white p-8 text-center text-sm text-neutral-400">
+                No orders yet.
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {filtered.map((item) => {
                   const statusMeta =
                     STATUS_OPTIONS.find((s) => s.value === item.status) || STATUS_OPTIONS[0];
@@ -397,28 +344,24 @@ export function AdminView() {
                       key={item.id}
                       type="button"
                       onClick={() => selectItem(item)}
-                      className={`w-full rounded-xl border p-4 text-left transition ${
+                      className={`w-full rounded-2xl border p-4 text-left transition ${
                         active
-                          ? 'border-emerald-500 bg-zinc-900'
-                          : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-700'
+                          ? 'border-neutral-900 bg-white shadow-sm'
+                          : 'border-neutral-200 bg-white/70 hover:border-neutral-400'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-bold text-white">{item.id}</span>
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusMeta.badge}`}
-                        >
+                        <span className="text-xs font-semibold text-neutral-900">{item.id}</span>
+                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusMeta.badge}`}>
                           {statusMeta.label}
                         </span>
                       </div>
-                      <div className="mt-1.5 truncate text-sm font-semibold text-zinc-100">
+                      <div className="mt-1 truncate text-sm font-semibold text-neutral-900">
                         {item.kind === 'file_order' ? item.fileName : item.brief.title}
                       </div>
-                      <div className="mt-1 flex items-center justify-between text-xs text-zinc-400">
-                        <span>
-                          {item.customerName} • {item.customerPhone}
-                        </span>
-                        <span className="font-mono text-emerald-300">
+                      <div className="mt-1 flex items-center justify-between text-xs text-neutral-500">
+                        <span>{item.customerName}</span>
+                        <span className="font-semibold text-neutral-900">
                           {item.finalQuoteInr
                             ? `₹${item.finalQuoteInr}`
                             : item.kind === 'file_order'
@@ -433,36 +376,26 @@ export function AdminView() {
             )}
           </div>
 
-          {/* DETAIL COLUMN */}
           <div className="lg:col-span-7">
             {selected ? (
-              <div className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800 pb-4">
+              <div className="space-y-5 rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-neutral-100 pb-4">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-bold text-emerald-400">
-                        {selected.id}
-                      </span>
-                      <span className="rounded bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
-                        {selected.kind === 'file_order' ? '3D File Print Order' : 'AI Custom CAD Brief'}
-                      </span>
-                    </div>
-                    <h2 className="mt-1 text-xl font-bold text-white">
+                    <div className="text-xs font-medium text-neutral-400">{selected.id}</div>
+                    <h2 className="mt-0.5 text-xl font-bold text-neutral-900">
                       {selected.kind === 'file_order' ? selected.fileName : selected.brief.title}
                     </h2>
-                    <div className="mt-1 text-xs text-zinc-400">
-                      {selected.customerName} • {selected.customerPhone}
-                      {selected.customerEmail ? ` • ${selected.customerEmail}` : ''}
+                    <div className="mt-1 text-xs text-neutral-500">
+                      {selected.customerName} · {selected.customerPhone}
                     </div>
                   </div>
-
                   <div className="flex items-center gap-2">
                     <select
                       value={selected.status}
                       onChange={(e) =>
                         void handleStatusChange(selected.id, e.target.value as OrderStatus)
                       }
-                      className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-white"
+                      className="rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-900"
                     >
                       {STATUS_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -472,197 +405,122 @@ export function AdminView() {
                     </select>
                     <button
                       type="button"
-                      onClick={() => copyBriefMarkdown(selected)}
-                      className="rounded-xl border border-zinc-700 bg-zinc-950 p-2 text-zinc-300 hover:text-white"
-                      title="Copy Markdown summary"
+                      onClick={() => copySummary(selected)}
+                      className="rounded-full border border-neutral-200 p-2 text-neutral-600 hover:bg-neutral-50"
                     >
                       {copiedId === selected.id ? (
-                        <Check className="h-4 w-4 text-emerald-400" />
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
                       ) : (
-                        <Copy className="h-4 w-4" />
+                        <Copy className="h-3.5 w-3.5" />
                       )}
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleDelete(selected.id)}
-                      className="rounded-xl border border-zinc-800 bg-zinc-950 p-2 text-zinc-500 hover:border-red-500/40 hover:text-red-400"
-                      title="Delete record"
+                      className="rounded-full border border-neutral-200 p-2 text-neutral-400 hover:border-red-200 hover:text-red-600"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
 
-                {/* FILE ORDER DETAILS */}
                 {selected.kind === 'file_order' ? (
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
-                      <div className="rounded-xl bg-zinc-950 p-3">
-                        <div className="text-zinc-500">Material</div>
-                        <div className="mt-0.5 font-semibold text-white">
+                  <div className="space-y-4 text-xs">
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <div className="rounded-2xl bg-neutral-50 p-3">
+                        <div className="text-neutral-400">Material</div>
+                        <div className="mt-0.5 font-semibold text-neutral-900">
                           {MATERIALS.find((m) => m.id === selected.materialId)?.name ||
                             selected.materialId}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-zinc-950 p-3">
-                        <div className="text-zinc-500">Color &amp; Swap</div>
-                        <div className="mt-0.5 font-semibold text-white">
+                      <div className="rounded-2xl bg-neutral-50 p-3">
+                        <div className="text-neutral-400">Color</div>
+                        <div className="mt-0.5 font-semibold text-neutral-900">
                           {FILAMENT_COLORS.find((c) => c.id === selected.colorId)?.name ||
                             selected.colorId}
-                          {selected.twoToneLayerSwap ? ' (2-Tone)' : ''}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-zinc-950 p-3">
-                        <div className="text-zinc-500">Infill / Layer / Qty</div>
-                        <div className="mt-0.5 font-mono text-white">
-                          {selected.infillPercent}% • {selected.layerHeightId} • {selected.quantity}{' '}
-                          pcs
+                      <div className="rounded-2xl bg-neutral-50 p-3">
+                        <div className="text-neutral-400">Qty / Infill</div>
+                        <div className="mt-0.5 font-semibold text-neutral-900">
+                          {selected.quantity} pcs · {selected.infillPercent}%
                         </div>
                       </div>
-                      <div className="rounded-xl bg-zinc-950 p-3">
-                        <div className="text-zinc-500">Dimensions</div>
-                        <div className="mt-0.5 font-mono text-zinc-200">
-                          {selected.dimensionsMm
-                            ? `${selected.dimensionsMm.x}×${selected.dimensionsMm.y}×${selected.dimensionsMm.z} mm`
-                            : 'Inspect in Bambu Studio'}
+                    </div>
+                    {selected.notes && (
+                      <div className="rounded-2xl bg-neutral-50 p-3 text-neutral-700">
+                        <strong>Notes:</strong> {selected.notes}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadStl(selected.id, selected.fileName)}
+                      className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-4 py-2 text-xs font-medium text-neutral-800 hover:border-neutral-900"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download {selected.fileName}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-4 text-xs">
+                    <div className="rounded-2xl bg-neutral-50 p-4 text-neutral-700">
+                      {selected.brief.summary}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-2xl bg-neutral-50 p-3">
+                        <div className="text-neutral-400">Size</div>
+                        <div className="mt-0.5 font-semibold text-neutral-900">
+                          {selected.brief.dimensionsMm}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-zinc-950 p-3">
-                        <div className="text-zinc-500">Est. Weight / Time</div>
-                        <div className="mt-0.5 font-mono text-zinc-200">
-                          {selected.estimatedWeightGrams ?? '—'}g / {selected.estimatedHours ?? '—'}h
-                        </div>
-                      </div>
-                      <div className="rounded-xl bg-zinc-950 p-3">
-                        <div className="text-zinc-500">Delivery</div>
-                        <div className="mt-0.5 text-zinc-200">
+                      <div className="rounded-2xl bg-neutral-50 p-3">
+                        <div className="text-neutral-400">Delivery</div>
+                        <div className="mt-0.5 font-semibold text-neutral-900">
                           {DELIVERY_OPTIONS.find((d) => d.id === selected.deliveryId)?.label}
                         </div>
                       </div>
                     </div>
-
-                    {selected.notes && (
-                      <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-300">
-                        <strong className="text-white">Customer Notes:</strong> {selected.notes}
-                      </div>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => void handleDownloadStl(selected.id, selected.fileName)}
-                      className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500 hover:text-zinc-950"
-                    >
-                      <Download className="h-4 w-4" />
-                      Download {selected.fileName} for Bambu Studio
-                    </button>
-                  </div>
-                ) : (
-                  /* IDEA BRIEF DETAILS */
-                  <div className="space-y-4">
-                    <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-xs leading-relaxed text-zinc-300">
-                      <strong className="text-amber-300">Captured Idea Summary:</strong>{' '}
-                      {selected.brief.summary}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 text-xs">
-                      <div className="rounded-xl bg-zinc-950 p-3">
-                        <div className="text-zinc-500">Dimensions / Fit</div>
-                        <div className="mt-0.5 font-mono text-white">
-                          {selected.brief.dimensionsMm} ({selected.brief.fitsP2S ? 'Fits P2S' : 'Split'})
-                        </div>
-                      </div>
-                      <div className="rounded-xl bg-zinc-950 p-3">
-                        <div className="text-zinc-500">Suggested P2S Material</div>
-                        <div className="mt-0.5 font-semibold text-emerald-300">
-                          {MATERIALS.find((m) => m.id === selected.brief.recommendedMaterialId)
-                            ?.name || selected.brief.recommendedMaterialId}{' '}
-                          ({selected.brief.colorPreference})
-                        </div>
-                      </div>
-                      <div className="rounded-xl bg-zinc-950 p-3">
-                        <div className="text-zinc-500">Environment</div>
-                        <div className="mt-0.5 text-zinc-200">{selected.brief.environment}</div>
-                      </div>
-                      <div className="rounded-xl bg-zinc-950 p-3">
-                        <div className="text-zinc-500">Qty / Deadline / Area</div>
-                        <div className="mt-0.5 text-zinc-200">
-                          {selected.brief.quantity} pcs • {selected.brief.deadline} •{' '}
-                          {selected.customerArea || 'Devanahalli'}
-                        </div>
-                      </div>
-                    </div>
-
                     {selected.referenceImages.length > 0 && (
-                      <div>
-                        <div className="mb-2 text-xs font-semibold text-zinc-300">
-                          Customer Reference Photos
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {selected.referenceImages.map((img) => (
-                            <a key={img} href={img} target="_blank" rel="noreferrer">
-                              <img
-                                src={img}
-                                alt="Customer reference"
-                                className="h-24 w-24 rounded-xl border border-zinc-700 object-cover transition hover:border-emerald-400"
-                              />
-                            </a>
-                          ))}
-                        </div>
+                      <div className="flex flex-wrap gap-2">
+                        {selected.referenceImages.map((img) => (
+                          <a key={img} href={img} target="_blank" rel="noreferrer">
+                            <img
+                              src={img}
+                              alt="Reference"
+                              className="h-20 w-20 rounded-xl border border-neutral-200 object-cover"
+                            />
+                          </a>
+                        ))}
                       </div>
-                    )}
-
-                    {selected.transcript.length > 0 && (
-                      <details className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs">
-                        <summary className="cursor-pointer font-semibold text-zinc-300">
-                          Full Customer Chat Transcript ({selected.transcript.length} messages)
-                        </summary>
-                        <div className="mt-3 max-h-52 space-y-2 overflow-y-auto">
-                          {selected.transcript.map((m, i) => (
-                            <div key={i} className="text-zinc-400">
-                              <span className="font-semibold text-zinc-200">
-                                {m.role === 'user' ? 'Customer:' : 'Assistant:'}
-                              </span>{' '}
-                              {m.text}
-                            </div>
-                          ))}
-                        </div>
-                      </details>
                     )}
                   </div>
                 )}
 
-                {/* OWNER QUOTE + WHATSAPP REPLY */}
-                <div className="space-y-3 border-t border-zinc-800 pt-4">
+                <div className="space-y-3 border-t border-neutral-100 pt-4">
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="text-xs text-zinc-400">Confirmed Final Quote (₹)</label>
-                      <input
-                        type="number"
-                        value={quoteDraft}
-                        onChange={(e) => setQuoteDraft(e.target.value)}
-                        placeholder="e.g. 650"
-                        className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white focus:border-emerald-500 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs text-zinc-400">Internal Notes</label>
-                      <input
-                        type="text"
-                        value={notesDraft}
-                        onChange={(e) => setNotesDraft(e.target.value)}
-                        placeholder="e.g. Sliced 54g PETG, 1h45m on P2S"
-                        className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
-                      />
-                    </div>
+                    <input
+                      type="number"
+                      value={quoteDraft}
+                      onChange={(e) => setQuoteDraft(e.target.value)}
+                      placeholder="Final Quote (₹)"
+                      className="rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-sm text-neutral-900"
+                    />
+                    <input
+                      type="text"
+                      value={notesDraft}
+                      onChange={(e) => setNotesDraft(e.target.value)}
+                      placeholder="Internal slicer notes"
+                      className="rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-sm text-neutral-900"
+                    />
                   </div>
-
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => void handleSaveDetails(selected.id)}
-                      className="rounded-xl bg-zinc-100 px-4 py-2.5 text-xs font-bold text-zinc-950 hover:bg-white"
+                      className="rounded-full border border-neutral-300 px-4 py-2 text-xs font-semibold text-neutral-800 hover:border-neutral-900"
                     >
-                      Save Final Quote &amp; Notes
+                      Save
                     </button>
                     <a
                       href={buildOwnerQuoteWhatsAppUrl(
@@ -674,37 +532,32 @@ export function AdminView() {
                       )}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-zinc-950 hover:bg-emerald-400"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-700"
                     >
-                      <MessageCircle className="h-4 w-4" />
-                      Send Quote + UPI on WhatsApp
-                      <ExternalLink className="h-3.5 w-3.5" />
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Send Quote on WhatsApp
+                      <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-10 text-center text-sm text-zinc-500">
-                Select an order or custom brief on the left to inspect &amp; quote it.
+              <div className="rounded-3xl border border-neutral-200 bg-white p-10 text-center text-sm text-neutral-400">
+                Select an order on the left.
               </div>
             )}
           </div>
         </div>
       ) : (
-        /* TAB 2: BAMBU LAB P2S COST & PROFIT CALCULATOR */
+        /* Private Owner P2S Profit Calculator */
         <div className="grid gap-6 lg:grid-cols-12">
-          <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 lg:col-span-7">
-            <h2 className="text-lg font-bold text-white">
-              Bambu Lab P2S Exact Cost &amp; Profit Calculator (Devanahalli / BESCOM)
+          <div className="space-y-4 rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm lg:col-span-7">
+            <h2 className="text-lg font-bold text-neutral-900">
+              Internal P2S Cost &amp; Profit Calculator
             </h2>
-            <p className="text-xs text-zinc-400">
-              Drop in the exact grams &amp; print time shown by <strong>Bambu Studio</strong> to see
-              your real unit cost and profitable customer quote.
-            </p>
-
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 text-xs sm:grid-cols-2">
               <div>
-                <label className="text-xs text-zinc-400">Preset Material</label>
+                <label className="text-neutral-500">Material Spool Preset</label>
                 <select
                   value={calcMatId}
                   onChange={(e) => {
@@ -712,7 +565,7 @@ export function AdminView() {
                     const found = MATERIALS.find((m) => m.id === e.target.value);
                     if (found) setSpoolCost(found.spoolCostInrPerKg);
                   }}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white"
+                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-900"
                 >
                   {MATERIALS.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -722,137 +575,124 @@ export function AdminView() {
                 </select>
               </div>
               <div>
-                <label className="text-xs text-zinc-400">Spool Cost (₹ / 1 kg)</label>
+                <label className="text-neutral-500">Spool Cost (₹ / kg)</label>
                 <input
                   type="number"
                   value={spoolCost}
                   onChange={(e) => setSpoolCost(Number(e.target.value) || 0)}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white"
+                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-900"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400">Bambu Studio Filament Weight (g)</label>
+                <label className="text-neutral-500">Slicer Grams (g)</label>
                 <input
                   type="number"
                   value={gramsUsed}
                   onChange={(e) => setGramsUsed(Number(e.target.value) || 0)}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white"
+                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-900"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400">Bambu Studio Print Time (hours)</label>
+                <label className="text-neutral-500">Print Time (hours)</label>
                 <input
                   type="number"
                   step="0.1"
                   value={printHours}
                   onChange={(e) => setPrintHours(Number(e.target.value) || 0)}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white"
+                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-900"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400">BESCOM Electricity (₹ / kWh)</label>
+                <label className="text-neutral-500">Electricity (₹ / kWh)</label>
                 <input
                   type="number"
                   step="0.5"
                   value={bescomRate}
                   onChange={(e) => setBescomRate(Number(e.target.value) || 0)}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white"
+                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-900"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400">Failure &amp; Purge Buffer (%)</label>
+                <label className="text-neutral-500">Failure Buffer (%)</label>
                 <input
                   type="number"
                   value={failurePct}
                   onChange={(e) => setFailurePct(Number(e.target.value) || 0)}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white"
+                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-900"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400">Custom CAD Modeling Time (hours)</label>
+                <label className="text-neutral-500">CAD Hours</label>
                 <input
                   type="number"
                   step="0.25"
                   value={cadHours}
                   onChange={(e) => setCadHours(Number(e.target.value) || 0)}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white"
+                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-900"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400">CAD Rate (₹ / hour)</label>
+                <label className="text-neutral-500">CAD Rate (₹ / hr)</label>
                 <input
                   type="number"
                   value={cadHourlyRate}
                   onChange={(e) => setCadHourlyRate(Number(e.target.value) || 0)}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white"
+                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-900"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400">Packaging / Box / Glue (₹)</label>
+                <label className="text-neutral-500">Packaging (₹)</label>
                 <input
                   type="number"
                   value={packagingInr}
                   onChange={(e) => setPackagingInr(Number(e.target.value) || 0)}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white"
+                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-900"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400">Print Markup Multiplier (e.g. 3×)</label>
+                <label className="text-neutral-500">Markup Multiplier (×)</label>
                 <input
                   type="number"
                   step="0.2"
                   value={markup}
                   onChange={(e) => setMarkup(Number(e.target.value) || 1)}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-white"
+                  className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-900"
                 />
               </div>
             </div>
           </div>
 
-          <div className="space-y-4 rounded-2xl border border-emerald-500/30 bg-zinc-900/90 p-6 lg:col-span-5">
-            <div className="font-mono text-xs uppercase tracking-wider text-emerald-400">
-              Suggested Customer Quote
-            </div>
-            <div className="text-4xl font-extrabold text-white">
+          <div className="space-y-4 rounded-3xl border border-neutral-200 bg-neutral-900 p-6 text-white lg:col-span-5">
+            <div className="text-xs font-medium text-neutral-400">Suggested Quote</div>
+            <div className="text-4xl font-extrabold">
               ₹{profit.suggestedPrice.toLocaleString('en-IN')}
             </div>
-            <div className="flex items-center gap-3 text-xs">
-              <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 font-mono font-semibold text-emerald-300">
-                Net Profit: ₹{profit.netProfit.toLocaleString('en-IN')}
+            <div className="flex gap-2 text-xs">
+              <span className="rounded-full bg-emerald-500/20 px-3 py-1 font-medium text-emerald-300">
+                Profit ₹{profit.netProfit}
               </span>
-              <span className="rounded-lg bg-amber-500/15 px-2.5 py-1 font-mono font-semibold text-amber-300">
-                Margin: {profit.marginPct}%
+              <span className="rounded-full bg-white/10 px-3 py-1 font-medium text-neutral-200">
+                {profit.marginPct}% margin
               </span>
             </div>
-
-            <div className="space-y-2 border-t border-zinc-800 pt-4 text-xs text-zinc-300">
+            <div className="space-y-2 border-t border-white/10 pt-4 text-xs text-neutral-300">
               <div className="flex justify-between">
-                <span className="text-zinc-400">Filament Material</span>
-                <span className="font-mono">₹{profit.filamentCost}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-zinc-400">BESCOM Power (~135W avg)</span>
-                <span className="font-mono">₹{profit.electricityCost}</span>
+                <span className="text-neutral-400">Filament</span>
+                <span>₹{profit.filamentCost}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-400">P2S Wear &amp; Nozzle (₹12/hr)</span>
-                <span className="font-mono">₹{profit.depreciationCost}</span>
+                <span className="text-neutral-400">Power + Wear + Buffer</span>
+                <span>
+                  ₹{Math.round(profit.electricityCost + profit.depreciationCost + profit.failureBuffer)}
+                </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-400">Failure Buffer ({failurePct}%)</span>
-                <span className="font-mono">₹{profit.failureBuffer}</span>
+                <span className="text-neutral-400">Direct Print Cost</span>
+                <span className="font-semibold text-white">₹{profit.directPrintCost}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-400">Packaging / Misc</span>
-                <span className="font-mono">₹{packagingInr}</span>
-              </div>
-              <div className="flex justify-between border-t border-zinc-800 pt-2 font-semibold text-white">
-                <span>Direct Print Cost</span>
-                <span className="font-mono">₹{profit.directPrintCost}</span>
-              </div>
-              <div className="flex justify-between text-amber-300">
-                <span>Your CAD Design Fee ({cadHours}h)</span>
-                <span className="font-mono">₹{profit.cadCost}</span>
+                <span className="text-neutral-400">CAD Modeling Fee</span>
+                <span>₹{profit.cadCost}</span>
               </div>
             </div>
           </div>

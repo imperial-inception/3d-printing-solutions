@@ -19,7 +19,7 @@ export function createEmptyBrief(): CadBrief {
     cadComplexity: 'medium',
     estimatedCadFeeRangeInr: '₹400 – ₹1,000',
     estimatedPrintRangeInr: '₹200 – ₹600',
-    printabilityNotes: 'Will be sliced on Bambu Lab P2S (256 × 256 × 256 mm enclosed).',
+    printabilityNotes: 'Ready for precision 3D printing (up to 256 × 256 × 256 mm single piece).',
     missingQuestions: [
       'What is the part for?',
       'Approximate size (L × W × H)',
@@ -73,7 +73,7 @@ export function runGuidedIntakeTurn(
     } else if (/(arm|frame|carbon|stiff|aerospace|structural)/i.test(lower)) {
       brief.recommendedMaterialId = 'petg_cf';
       brief.recommendedMaterialReason =
-        'PETG-CF (Carbon Fiber) on our hardened P2S nozzle gives crisp stiffness and low weight.';
+        'Carbon-fiber PETG gives crisp stiffness and low weight.';
     } else {
       brief.recommendedMaterialId = 'asa';
       brief.recommendedMaterialReason =
@@ -90,7 +90,7 @@ export function runGuidedIntakeTurn(
     if (brief.title === 'Custom 3D Printed Part') brief.title = 'Custom Electronics Enclosure';
     brief.recommendedMaterialId = 'abs';
     brief.recommendedMaterialReason =
-      'ABS printed in our enclosed P2S handles warm electronics cleanly with crisp screw bosses.';
+      'ABS handles warm electronics cleanly with crisp screw mounts.';
     brief.cadComplexity = 'medium';
     brief.estimatedCadFeeRangeInr = '₹600 – ₹1,200';
   } else if (/(lithophane|photo lamp|night lamp|lamp|gift|decor|planter|vase|frame)/i.test(lower)) {
@@ -134,7 +134,7 @@ export function runGuidedIntakeTurn(
     brief.recommendedMaterialReason =
       brief.recommendedMaterialId === 'pa_cf'
         ? 'PA-CF (Nylon Carbon Fiber) withstands up to 120°C and heavy mechanical load.'
-        : 'ABS handles car cabin / warm electronics heat up to ~95°C warp-free on the P2S.';
+        : 'ABS handles car cabin & warm electronics heat up to ~95°C cleanly.';
   } else if (/(indoor|desk|room|table|home|office|wall|shelf)/i.test(lower)) {
     brief.environment = 'Indoor / Room Temperature';
   }
@@ -155,8 +155,8 @@ export function runGuidedIntakeTurn(
     const maxAxis = Math.max(x, y, z || 0);
     brief.fitsP2S = maxAxis <= 256;
     brief.printabilityNotes = brief.fitsP2S
-      ? 'Fits comfortably in a single print on Bambu Lab P2S (256 × 256 × 256 mm).'
-      : `Max dimension (${maxAxis} mm) exceeds 256 mm P2S bed — our designer will design clean interlocking/bolt-together joints.`;
+      ? 'Fits comfortably as a single print.'
+      : `Max dimension (${maxAxis} mm) is oversized — our designer can split it with clean interlocking joints.`;
     if (maxAxis > 160) {
       brief.estimatedPrintRangeInr = '₹550 – ₹1,400';
     } else if (maxAxis > 90) {
@@ -255,12 +255,12 @@ export function runGuidedIntakeTurn(
 
   if (missing.length === 0 || brief.readyToSubmit) {
     reply +=
-      `Awesome — your CAD brief for **${brief.title}** is ready! Based on what you shared, I recommend **${matName}** (${brief.colorPreference})${
-        brief.twoToneLayerSwap ? ' with a crisp 2-tone layer swap' : ''
-      }. Estimated CAD fee is **${brief.estimatedCadFeeRangeInr}** + print **${brief.estimatedPrintRangeInr}**.\n\n` +
-      `You can click **"Send Brief to Designer"** on the right now (or add any extra tolerances/screw sizes here first).`;
+      `Awesome — your brief for ${brief.title} is ready! I recommend ${matName} (${brief.colorPreference})${
+        brief.twoToneLayerSwap ? ' with 2-tone raised lettering' : ''
+      }. Estimated design fee is ${brief.estimatedCadFeeRangeInr} + print ${brief.estimatedPrintRangeInr}.\n\n` +
+      `Click "Send to Designer" on the right whenever you're ready!`;
   } else {
-    reply += `Great idea! For **${brief.title}**, **${matName}** on our Bambu Lab P2S looks like a strong match. To lock in an accurate CAD & print quote, could you share:\n`;
+    reply += `Great idea! For ${brief.title}, ${matName} looks like a great match. To estimate your design & print price accurately, could you share:\n`;
     reply += missing
       .slice(0, 2)
       .map((q, i) => `${i + 1}. ${q}`)

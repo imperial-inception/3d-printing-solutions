@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { STUDIO_CONFIG } from '../shared/studioConfig';
 import { AdminView } from './components/AdminView';
 import { BuilderView, type BuilderOrderTransfer } from './components/BuilderView';
@@ -7,32 +7,22 @@ import { IdeaChatView } from './components/IdeaChatView';
 import { Navbar, type AppView } from './components/Navbar';
 import { QuoteView } from './components/QuoteView';
 import { TrackModal } from './components/TrackModal';
-import { fetchPublicConfig } from './utils/api';
 
 export default function App() {
   const [activeView, setActiveView] = useState<AppView>('home');
-  const [aiMode, setAiMode] = useState<'gemini' | 'guided'>('guided');
-  const [presetPrompt, setPresetPrompt] = useState<string | null>(null);
+  const [droppedHomeFile, setDroppedHomeFile] = useState<File | null>(null);
   const [presetMaterialId, setPresetMaterialId] = useState<string | null>(null);
   const [builderTransfer, setBuilderTransfer] = useState<BuilderOrderTransfer | null>(null);
   const [trackOpen, setTrackOpen] = useState(false);
-
-  useEffect(() => {
-    fetchPublicConfig()
-      .then((cfg) => setAiMode(cfg.aiMode))
-      .catch(() => {
-        // Keep defaults if API is still warming up
-      });
-  }, []);
 
   const navigate = (view: AppView) => {
     setActiveView(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleStartIdeaPreset = (prompt: string) => {
-    setPresetPrompt(prompt);
-    navigate('chat');
+  const handleDropFileFromHome = (file: File) => {
+    setDroppedHomeFile(file);
+    navigate('quote');
   };
 
   const handlePickMaterialForQuote = (materialId: string) => {
@@ -46,19 +36,18 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100">
+    <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-neutral-900">
       <Navbar
         activeView={activeView}
         onNavigate={navigate}
         onOpenTrack={() => setTrackOpen(true)}
-        aiMode={aiMode}
       />
 
       <main className="flex-1">
         {activeView === 'home' && (
           <HomeView
             onNavigate={navigate}
-            onStartIdeaPreset={handleStartIdeaPreset}
+            onDropFileFromHome={handleDropFileFromHome}
             onPickMaterialForQuote={handlePickMaterialForQuote}
           />
         )}
@@ -66,6 +55,8 @@ export default function App() {
           <QuoteView
             onSwitchToChat={() => navigate('chat')}
             onSwitchToBuilder={() => navigate('builder')}
+            initialFile={droppedHomeFile}
+            onConsumeInitialFile={() => setDroppedHomeFile(null)}
             initialMaterialId={presetMaterialId}
             onConsumeInitialMaterial={() => setPresetMaterialId(null)}
             prefilledTransfer={builderTransfer}
@@ -73,39 +64,34 @@ export default function App() {
           />
         )}
         {activeView === 'builder' && <BuilderView onSendToQuote={handleBuilderToQuote} />}
-        {activeView === 'chat' && (
-          <IdeaChatView
-            aiMode={aiMode}
-            initialPrompt={presetPrompt}
-            onConsumeInitialPrompt={() => setPresetPrompt(null)}
-          />
-        )}
+        {activeView === 'chat' && <IdeaChatView />}
         {activeView === 'admin' && <AdminView />}
       </main>
 
       <TrackModal open={trackOpen} onClose={() => setTrackOpen(false)} />
 
-      <footer className="border-t border-zinc-800/80 bg-zinc-950 py-8 text-xs text-zinc-500">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 sm:flex-row sm:px-6">
+      <footer className="border-t border-neutral-200/80 bg-white py-8 text-xs text-neutral-400">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
           <div>
-            <strong className="text-zinc-300">{STUDIO_CONFIG.brandName}</strong> •{' '}
-            {STUDIO_CONFIG.locationShort} • {STUDIO_CONFIG.printer.model} (256³ mm Enclosed)
+            <span className="font-semibold text-neutral-700">{STUDIO_CONFIG.brandName}</span>
+            <span className="mx-2">·</span>
+            <span>Ships across India</span>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <button onClick={() => navigate('quote')} className="hover:text-emerald-400">
-              Upload STL
+          <div className="flex flex-wrap items-center gap-5">
+            <button onClick={() => navigate('quote')} className="hover:text-neutral-900">
+              Upload File
             </button>
-            <button onClick={() => navigate('builder')} className="hover:text-emerald-400">
+            <button onClick={() => navigate('builder')} className="hover:text-neutral-900">
               3D Builder
             </button>
-            <button onClick={() => navigate('chat')} className="hover:text-amber-300">
-              AI Idea Chat
+            <button onClick={() => navigate('chat')} className="hover:text-neutral-900">
+              Pitch an Idea
             </button>
-            <button onClick={() => setTrackOpen(true)} className="hover:text-white">
+            <button onClick={() => setTrackOpen(true)} className="hover:text-neutral-900">
               Track Order
             </button>
-            <button onClick={() => navigate('admin')} className="hover:text-white">
-              Owner Admin
+            <button onClick={() => navigate('admin')} className="hover:text-neutral-900">
+              Studio Login
             </button>
           </div>
         </div>
