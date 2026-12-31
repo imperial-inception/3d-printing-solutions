@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: 3d-printing-solutions
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_PIN
+        value: "1234"
+      - key: STUDIO_WHATSAPP
+        sync: false
+      - key: STUDIO_UPI_ID
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
