@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   ArrowRight,
+  ChevronDown,
   MessageSquare,
   ShieldCheck,
   Sliders,
@@ -47,6 +48,25 @@ const SIMPLE_MATERIALS = [
   },
 ];
 
+const FAQ_ITEMS = [
+  {
+    q: 'Do I need a 3D file to order?',
+    a: 'Not at all. You can describe your idea or attach a quick phone photo in Pitch an Idea, or build a custom nameplate, project box, or bracket live in our 3D Builder.',
+  },
+  {
+    q: 'Where do you deliver?',
+    a: 'We ship tracked across all of India (free shipping on orders ₹1,500+), with express delivery and free pickup available in Bengaluru.',
+  },
+  {
+    q: 'How much does a custom 3D print cost?',
+    a: 'Orders start at ₹200. Upload any STL file for an instant estimate, and we confirm the exact final price on WhatsApp before anything prints.',
+  },
+  {
+    q: 'How fast will I get my order?',
+    a: 'Most single parts print within 24–48 hours. Local Bengaluru orders arrive same-day/next-day, and pan-India air parcels take 2–4 business days.',
+  },
+];
+
 export function HomeView({
   onNavigate,
   onDropFileFromHome,
@@ -54,6 +74,7 @@ export function HomeView({
 }: HomeViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [openFaq, setOpenFaq] = useState<number | null>(null);
 
   const handleFile = (f?: File) => {
     if (f) onDropFileFromHome(f);
@@ -306,6 +327,36 @@ export function HomeView({
               </div>
             </div>
           </div>
+        </div>
+      </section>
+      {/* QUIET COLLAPSIBLE FAQ (Zero visual clutter, great for customers & Google SEO) */}
+      <section className="mx-auto max-w-3xl px-4 pt-20 sm:px-6">
+        <h2 className="text-center text-xl font-bold text-neutral-900 sm:text-2xl">
+          Common questions
+        </h2>
+        <div className="mt-8 divide-y divide-neutral-200 border-y border-neutral-200">
+          {FAQ_ITEMS.map((item, idx) => {
+            const isOpen = openFaq === idx;
+            return (
+              <div key={item.q}>
+                <button
+                  type="button"
+                  onClick={() => setOpenFaq(isOpen ? null : idx)}
+                  className="flex w-full items-center justify-between gap-4 py-4 text-left text-sm font-medium text-neutral-900 hover:text-neutral-600"
+                >
+                  <span>{item.q}</span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-neutral-400 transition ${
+                      isOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <p className="pb-4 text-sm leading-relaxed text-neutral-500">{item.a}</p>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://imperial-inception.github.io/3d-printing-solutions/sitemap.xml

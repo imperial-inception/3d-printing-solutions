@@ -10,6 +10,7 @@ import {
   Lock,
   MessageCircle,
   RefreshCw,
+  Rocket,
   Trash2,
 } from 'lucide-react';
 import {
@@ -38,13 +39,72 @@ const STATUS_OPTIONS: Array<{ value: OrderStatus; label: string; badge: string }
   { value: 'cancelled', label: 'Cancelled', badge: 'bg-red-50 text-red-700 border-red-200' },
 ];
 
+const LIVE_URL = 'https://imperial-inception.github.io/3d-printing-solutions/';
+
+const LAUNCH_PLATFORMS = [
+  {
+    id: 'gbp',
+    title: 'Google Business Profile (Google Maps)',
+    desc: 'Shows you on Google Maps & "3D printing near me" searches. Choose "Service-area business" if working from home.',
+    url: 'https://business.google.com/create',
+    btnLabel: 'Open Google Maps Setup',
+    copyTitle: 'Google Maps Description',
+    copyText: `Custom 3D printing, live 3D customizer & idea-to-design service shipping across India (with express pickup/delivery in Bengaluru). Upload STL/STEP files for instant pricing, build custom nameplates, enclosures & brackets online, or share a photo of a broken part and we will design and print it for you. Orders from ₹200. Website: ${LIVE_URL}`,
+  },
+  {
+    id: 'gsc',
+    title: 'Google Search Console (Make Website Searchable)',
+    desc: 'Sign in with Gmail, add your website URL prefix, and submit sitemap.xml so Google indexes your site quickly.',
+    url: 'https://search.google.com/search-console',
+    btnLabel: 'Open Search Console',
+    copyTitle: 'Sitemap URL to Submit',
+    copyText: `${LIVE_URL}sitemap.xml`,
+  },
+  {
+    id: 'indiamart',
+    title: 'IndiaMART Free Seller Listing',
+    desc: 'Highest-volume free B2B inquiry platform in India for prototyping, enclosures, and custom plastic parts.',
+    url: 'https://seller.indiamart.com/',
+    btnLabel: 'Open IndiaMART',
+    copyTitle: 'IndiaMART Catalog Copy',
+    copyText: `Custom 3D Printing & Rapid Prototyping Service — Pan-India Delivery. Starting ₹6/gram (min order ₹200). Supports Everyday PLA, Tough PETG, Heat-Resistant ABS, Outdoor UV-Safe ASA, Flexible TPU & Carbon-Fiber composites. Upload STL/STEP files for instant quote or send a photo/idea for custom CAD modeling + printing. Website: ${LIVE_URL}`,
+  },
+  {
+    id: 'justdial',
+    title: 'Justdial Free Business Listing',
+    desc: 'Strong local search reach across Bengaluru & India for walk-in and phone inquiries.',
+    url: 'https://www.justdial.com/Free-Listing',
+    btnLabel: 'Open Justdial',
+    copyTitle: 'WhatsApp Business Greeting',
+    copyText: `Hi! Welcome to 3D Printing Solutions.\n\n• Have a 3D file (STL/STEP/3MF)? Get an instant 3D preview & quote here: ${LIVE_URL}\n• No 3D file? Share a photo or describe what you need—we design & print it for you!\n\nTracked shipping across India (Free over ₹1,500) + fast delivery in Bengaluru.`,
+  },
+  {
+    id: 'outreach',
+    title: 'Startups, Colleges & Local Community Post',
+    desc: 'Paste into MyGate/NoBrokerHood, college robotics WhatsApp groups, or LinkedIn DMs.',
+    url: 'https://www.olx.in/post',
+    btnLabel: 'Post Free Ad on OLX',
+    copyTitle: 'Community / Outreach Pitch',
+    copyText: `Need a custom 3D printed part, broken appliance knob fixed, electronics box, college project part, or personalized photo lamp?\n\nTry our instant online quote & live 3D customizer (no 3D software needed!): ${LIVE_URL}\n\nStarting ₹200 · Ships across India · Express delivery in Bengaluru.`,
+  },
+];
+
 export function AdminView() {
   const [pinInput, setPinInput] = useState('');
   const [adminPin, setAdminPin] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
 
-  const [tab, setTab] = useState<'inbox' | 'calculator'>('inbox');
+  const [tab, setTab] = useState<'inbox' | 'calculator' | 'launch'>('inbox');
+  const [doneChecklist, setDoneChecklist] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('3dp_launch_checklist_v1');
+      return saved ? (JSON.parse(saved) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [copiedLaunchId, setCopiedLaunchId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'file_order' | 'idea_brief'>('all');
   const [submissions, setSubmissions] = useState<StudioSubmission[]>([]);
   const [loading, setLoading] = useState(false);
@@ -69,6 +129,25 @@ export function AdminView() {
   const [cadHours, setCadHours] = useState(0.5);
   const [cadHourlyRate, setCadHourlyRate] = useState(600);
   const [markup, setMarkup] = useState(3.2);
+
+  const toggleLaunchStep = (id: string) => {
+    setDoneChecklist((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try {
+        localStorage.setItem('3dp_launch_checklist_v1', JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const copyLaunchText = (id: string, text: string) => {
+    void navigator.clipboard.writeText(text);
+    setCopiedLaunchId(id);
+    showToast('Copied ready-to-paste text!');
+    setTimeout(() => setCopiedLaunchId(null), 2000);
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -281,6 +360,18 @@ export function AdminView() {
             >
               <Calculator className="h-3.5 w-3.5" />
               Profit Calculator
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('launch')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium ${
+                tab === 'launch'
+                  ? 'bg-neutral-900 text-white'
+                  : 'text-neutral-500 hover:text-neutral-900'
+              }`}
+            >
+              <Rocket className="h-3.5 w-3.5" />
+              Launch Kit
             </button>
           </div>
 
@@ -548,7 +639,7 @@ export function AdminView() {
             )}
           </div>
         </div>
-      ) : (
+      ) : tab === 'calculator' ? (
         /* Private Owner P2S Profit Calculator */
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-4 rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm lg:col-span-7">
@@ -694,6 +785,74 @@ export function AdminView() {
                 <span className="text-neutral-400">CAD Modeling Fee</span>
                 <span>₹{profit.cadCost}</span>
               </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* 1-CLICK LAUNCH KIT (Google Maps, Search Console, IndiaMART, Justdial, Outreach) */
+        <div className="space-y-4">
+          <div className="rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-bold text-neutral-900">
+              5-Minute Publish Checklist (Google Maps, Google Search &amp; Directories)
+            </h2>
+            <p className="mt-1 text-xs text-neutral-500">
+              Click each platform below to sign in with your Gmail/phone OTP, and use the 1-click
+              Copy buttons to paste your ready-made descriptions.
+            </p>
+
+            <div className="mt-5 space-y-4">
+              {LAUNCH_PLATFORMS.map((item) => {
+                const checked = Boolean(doneChecklist[item.id]);
+                return (
+                  <div
+                    key={item.id}
+                    className={`rounded-2xl border p-5 transition ${
+                      checked
+                        ? 'border-emerald-200 bg-emerald-50/40'
+                        : 'border-neutral-200 bg-neutral-50/50'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <label className="flex cursor-pointer items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleLaunchStep(item.id)}
+                          className="mt-1 h-4 w-4 accent-neutral-900"
+                        />
+                        <div>
+                          <div className="text-sm font-bold text-neutral-900">{item.title}</div>
+                          <p className="mt-0.5 text-xs text-neutral-500">{item.desc}</p>
+                        </div>
+                      </label>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => copyLaunchText(item.id, item.copyText)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-800 hover:border-neutral-900"
+                        >
+                          {copiedLaunchId === item.id ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          Copy {item.copyTitle}
+                        </button>
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-neutral-700"
+                        >
+                          {item.btnLabel}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
