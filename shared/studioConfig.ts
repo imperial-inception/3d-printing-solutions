@@ -84,8 +84,8 @@ export const STUDIO_CONFIG = {
   },
   contact: {
     // Overridden at runtime by .env STUDIO_WHATSAPP and STUDIO_UPI_ID if set
-    defaultWhatsappDigits: '919999999999',
-    defaultUpiId: 'yourname@upi',
+    defaultWhatsappDigits: '917619117771',
+    defaultUpiId: '9353739401',
     hours: 'Mon–Sun, 9:00 AM – 9:00 PM IST',
   },
   pricing: {

@@ -9,7 +9,7 @@ Install **WhatsApp Business** and configure these 3 things in 5 minutes:
 ### Auto-Greeting Message
 > Hi! Welcome to *3D Printing Solutions* 🖨️ (Pan-India Shipping • Express Bengaluru Studio)
 >
-> • *Have a 3D file (.STL / .STEP / .3MF)?* Upload it for live 3D layer preview & instant ₹ quote: [YOUR_WEBSITE_LINK]
+> • *Have a 3D file (.STL / .STEP / .3MF)?* Upload it for live 3D layer preview & instant ₹ quote: https://imperial-inception.github.io/3d-printing-solutions/
 > • *Want a custom 2-tone nameplate, PCB box, or wall bracket?* Design it live in 3D on our website (zero CAD needed!).
 > • *Just have an idea or a broken plastic part?* Send a photo next to a scale/₹10 coin (or try our AI Idea Chat) — we design the CAD and print it on our Bambu Lab P2S!
 >
@@ -17,7 +17,7 @@ Install **WhatsApp Business** and configure these 3 things in 5 minutes:
 
 ### Quick Replies (Save under Settings → Business Tools → Quick Replies)
 * `/quote` → `Thanks for sending your file! Let me slice it in Bambu Studio and confirm the exact gram weight, print time, and final ₹ quote within 15 minutes.`
-* `/upi` → `Awesome! To start printing/CAD modeling, please pay 50% advance via UPI to [YOUR_UPI_ID] and share the screenshot. Balance on pickup/dispatch.`
+* `/upi` → `Awesome! To start printing/design work, please pay 50% advance via UPI to 9353739401 and share the screenshot. Balance on pickup/dispatch.`
 * `/cad` → `No 3D file needed! Please share: (1) What it's for, (2) Rough L×W×H in mm/cm or photo next to a ruler/coin, (3) Indoor or outdoor/heat use. I'll send a CAD preview before printing!`
 * `/pickup` → `Your print is ready and inspected! ✅ You can pick it up in Devanahalli today, or I can book a Porter/Rapido Parcel directly to your location.`
 
@@ -74,7 +74,7 @@ Post in the **Community / Local Services / Buy & Sell** tab of apartments & vill
 > • **Personalized Lithophane photo lamps** & crisp 2-tone **villa/flat nameplates**
 > • **School/college science & robotics projects**
 >
-> You don't need any 3D file—just WhatsApp a photo of what you need or try our quick online quote tool: [YOUR_WEBSITE_LINK]
+> You don't need any 3D file—just WhatsApp a photo of what you need (+91 7619117771) or try our quick online quote tool: https://imperial-inception.github.io/3d-printing-solutions/
 > Pickup in Devanahalli or doorstep delivery!
 
 ---

@@ -87,6 +87,14 @@ export default function App() {
             <button onClick={() => navigate('chat')} className="hover:text-neutral-900">
               Pitch an Idea
             </button>
+            <a
+              href={`https://wa.me/${STUDIO_CONFIG.contact.defaultWhatsappDigits}`}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-neutral-900"
+            >
+              WhatsApp
+            </a>
             <button onClick={() => setTrackOpen(true)} className="hover:text-neutral-900">
               Track Order
             </button>

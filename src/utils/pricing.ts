@@ -141,7 +141,7 @@ export function buildOwnerQuoteWhatsAppUrl(
             : `✅ *Estimated Range:* CAD ${submission.brief.estimatedCadFeeRangeInr} + Print ${submission.brief.estimatedPrintRangeInr}`,
           `Next step: I will model the 3D CAD and send you a screenshot for approval before printing.`,
           upiId && upiId !== 'yourname@upi'
-            ? `💳 UPI ID: *${upiId}* (50% advance starts CAD modeling).`
+            ? `💳 UPI Number/ID: *${upiId}* (50% advance starts design work).`
             : `Reply here to lock in any final measurements and we'll get started!`,
         ];
 

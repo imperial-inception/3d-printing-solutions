@@ -74,8 +74,8 @@ Go to [seller.indiamart.com](https://seller.indiamart.com) and register your ser
   > ✅ No 3D file? Send a photo/idea — we design the 3D CAD + print it!
   > ✅ Same-day pickup in Devanahalli or quick Porter delivery to Yelahanka / Bagalur / Hebbal
   >
-  > Instant quote & AI idea builder: [Paste your website link]
-  > Message on WhatsApp with your file or idea!
+  > Instant quote & AI idea builder: https://imperial-inception.github.io/3d-printing-solutions/
+  > Message on WhatsApp (+91 7619117771) with your file or idea!
 
 ---
 

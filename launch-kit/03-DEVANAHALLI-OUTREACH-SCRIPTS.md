@@ -21,7 +21,7 @@ Search: `("Hardware Engineer" OR "Robotics Engineer" OR "Mechanical Engineer" OR
 >
 > We run an enclosed **Bambu Lab P2S (256 × 256 × 256 mm, hardened steel)** capable of warp-free functional parts in **ABS, ASA, PETG, TPU 95A, PETG-CF, and PA-CF**.
 >
-> • Upload `.STL` / `.STEP` for instant ballpark pricing: [YOUR_WEBSITE_LINK]
+> • Upload `.STL` / `.STEP` for instant ballpark pricing: https://imperial-inception.github.io/3d-printing-solutions/
 > • Same-day pickup or 2-hour Porter to Aerospace Park / Bagalur / Yelahanka
 > • Low-volume test jigs, PCB enclosures, sensor brackets & drone mounts (starting ₹200, batch discounts up to 20%)
 >
@@ -29,7 +29,7 @@ Search: `("Hardware Engineer" OR "Robotics Engineer" OR "Mechanical Engineer" OR
 >
 > Best,
 > [Your Name] — 3D Printing Solutions, Devanahalli
-> WhatsApp: [YOUR_NUMBER]
+> WhatsApp: +91 7619117771
 
 ---
 
@@ -53,7 +53,7 @@ Search: `("Hardware Engineer" OR "Robotics Engineer" OR "Mechanical Engineer" OR
 >
 > If your club or final-year teams ever need fast **24-hour prints** for robot chassis, gears, sensor mounts, or TPU drone mounts (PLA+, PETG, ABS, TPU, Carbon Fiber):
 > • **15% Student Club Discount** on club/hackathon orders
-> • Instant `.STL` quote tool: [YOUR_WEBSITE_LINK]
+> • Instant `.STL` quote tool: https://imperial-inception.github.io/3d-printing-solutions/
 > • Don't have a CAD ready? Use the AI Idea Chat on our site and I can help model simple brackets too
 > • Quick pickup near Devanahalli or cheap Rapido Parcel straight to campus gate
 >
