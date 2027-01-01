@@ -46,7 +46,11 @@ function buildLocalWhatsAppUrl(message: string): string {
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
+const IS_STATIC_HOST =
+  typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io');
+
 async function tryJsonFetch<T>(url: string, init?: RequestInit): Promise<T | null> {
+  if (IS_STATIC_HOST) return null;
   try {
     const res = await fetch(url, init);
     const contentType = res.headers.get('content-type') || '';

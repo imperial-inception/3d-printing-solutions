@@ -173,7 +173,7 @@ export function QuoteView({
       setMaterialId('petg');
     } else {
       setTwoToneLayerSwap(false);
-      setMaterialId('abs');
+      setMaterialId('petg');
     }
     await handleFileSelected(sampleFile);
   };

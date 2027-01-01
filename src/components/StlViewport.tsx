@@ -121,7 +121,7 @@ export function StlViewport({
       secondaryColor && (swapHeightMm ?? metrics.dimensionsMm.z * 0.72) * scaleFactor;
 
     const basePlanes = effectiveSwapY
-      ? [scrubPlane, new THREE.Plane(new THREE.Vector3(0, -1, 0), effectiveSwapY + 0.05)]
+      ? [scrubPlane, new THREE.Plane(new THREE.Vector3(0, -1, 0), effectiveSwapY - 0.03)]
       : [scrubPlane];
 
     const baseMat = new THREE.MeshStandardMaterial({
@@ -142,11 +142,14 @@ export function StlViewport({
     if (secondaryColor && effectiveSwapY) {
       topMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(secondaryColor.hex),
-        roughness: 0.55,
+        roughness: 0.45,
         metalness: 0.04,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
         clippingPlanes: [
           scrubPlane,
-          new THREE.Plane(new THREE.Vector3(0, 1, 0), -effectiveSwapY),
+          new THREE.Plane(new THREE.Vector3(0, 1, 0), -(effectiveSwapY + 0.02)),
         ],
         side: THREE.DoubleSide,
       });

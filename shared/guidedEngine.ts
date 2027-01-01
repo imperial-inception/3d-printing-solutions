@@ -51,9 +51,12 @@ export function runGuidedIntakeTurn(
     brief.summary = `${brief.summary} | ${text}`.slice(0, 420);
   }
 
+  const isDefaultTitle =
+    brief.title === 'Custom 3D Printed Part' || brief.title === 'Your Custom Project';
+
   if (/(broken|knob|clip|handle|hinge|spare|replace|washing|fridge|mixer|appliance)/i.test(lower)) {
     brief.category = 'Spare Part Replacement';
-    if (brief.title === 'Custom 3D Printed Part') {
+    if (isDefaultTitle) {
       brief.title = 'Replacement Appliance / Mechanical Part';
     }
     brief.recommendedMaterialId = 'petg';
@@ -65,7 +68,7 @@ export function runGuidedIntakeTurn(
     /(drone|uav|fpv|quad|gopro|camera mount|bumper|gasket|flexible|rubber|tpu)/i.test(lower)
   ) {
     brief.category = 'Drone / Robotics / Flexible';
-    if (brief.title === 'Custom 3D Printed Part') brief.title = 'Custom Drone / Robotics Mount';
+    if (isDefaultTitle) brief.title = 'Custom Drone / Robotics Mount';
     if (/(flexible|bumper|tpu|rubber|gopro|damp|shock|sleeve)/i.test(lower)) {
       brief.recommendedMaterialId = 'tpu';
       brief.recommendedMaterialReason =
@@ -87,7 +90,7 @@ export function runGuidedIntakeTurn(
     )
   ) {
     brief.category = 'Electronics Enclosure / Mount';
-    if (brief.title === 'Custom 3D Printed Part') brief.title = 'Custom Electronics Enclosure';
+    if (isDefaultTitle) brief.title = 'Custom Electronics Enclosure';
     brief.recommendedMaterialId = 'abs';
     brief.recommendedMaterialReason =
       'ABS handles warm electronics cleanly with crisp screw mounts.';
@@ -95,7 +98,7 @@ export function runGuidedIntakeTurn(
     brief.estimatedCadFeeRangeInr = '₹600 – ₹1,200';
   } else if (/(lithophane|photo lamp|night lamp|lamp|gift|decor|planter|vase|frame)/i.test(lower)) {
     brief.category = 'Custom Gift / Decor';
-    if (brief.title === 'Custom 3D Printed Part') brief.title = 'Custom Lithophane / Decor Piece';
+    if (isDefaultTitle) brief.title = 'Custom Lithophane / Decor Piece';
     brief.recommendedMaterialId = 'pla';
     brief.recommendedMaterialReason =
       'Arctic White / Matte PLA produces ultra-clean layer detail for lamps and decor.';
@@ -104,7 +107,7 @@ export function runGuidedIntakeTurn(
     brief.estimatedCadFeeRangeInr = '₹300 – ₹500';
   } else if (/(qr|upi|nameplate|sign|logo|keychain|stand|cafe|shop|desk)/i.test(lower)) {
     brief.category = 'Signage / Desk / Business';
-    if (brief.title === 'Custom 3D Printed Part') brief.title = 'Custom 2-Tone Stand / Nameplate';
+    if (isDefaultTitle) brief.title = 'Custom 2-Tone Stand / Nameplate';
     brief.recommendedMaterialId = 'pla_plus';
     brief.recommendedMaterialReason =
       'PLA+ Tough looks sharp on counters and supports crisp 2-tone pause-at-layer raised text.';
@@ -113,13 +116,13 @@ export function runGuidedIntakeTurn(
     brief.estimatedCadFeeRangeInr = '₹300 – ₹600';
   } else if (/(college|project|capstone|robot|gear|chassis|vtu|hackathon)/i.test(lower)) {
     brief.category = 'Engineering / College Project';
-    if (brief.title === 'Custom 3D Printed Part') brief.title = 'Engineering Project Component';
+    if (isDefaultTitle) brief.title = 'Engineering Project Component';
     brief.recommendedMaterialId = 'petg';
     brief.recommendedMaterialReason =
       'PETG is durable for robotics demos and mechanical assemblies.';
     brief.cadComplexity = 'medium';
     brief.estimatedCadFeeRangeInr = '₹400 – ₹900';
-  } else if (brief.title === 'Custom 3D Printed Part' && text.length > 4) {
+  } else if (isDefaultTitle && text.length > 4) {
     brief.title = text.split(/[.!?\n]/)[0].slice(0, 48).trim();
   }
 
