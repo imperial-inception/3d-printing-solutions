@@ -47,7 +47,9 @@ function buildLocalWhatsAppUrl(message: string): string {
 }
 
 const IS_STATIC_HOST =
-  typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io');
+  typeof window !== 'undefined' &&
+  (window.location.hostname.endsWith('.github.io') ||
+    window.location.hostname.endsWith('.vercel.app'));
 
 async function tryJsonFetch<T>(url: string, init?: RequestInit): Promise<T | null> {
   if (IS_STATIC_HOST) return null;
